@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Minecraft
 {
-    public enum TypMoba { Prase, Krava, Kure, Ovce, Zombie, Pavouk }
+    public enum TypMoba { Prase, Krava, Kure, Ovce, Zombie, Pavouk, Enderman }
 
     // Zvíře nebo nepřítel. Pozice = střed moba ve světě.
     internal class Mob
@@ -25,6 +25,8 @@ namespace Minecraft
         Vector2 odhoz;              // odhození po zásahu
         float uhel;                 // natočení obrázku podle směru pohybu
         bool hori;
+        bool nastvany;              // enderman útočí, až když ho hráč udeří
+        float casTeleportu = 3;
 
         public Mob(TypMoba typ, Vector2 pozice)
         {
@@ -34,7 +36,8 @@ namespace Minecraft
             uhel = (float)(nahoda.NextDouble() * Math.PI * 2);
         }
 
-        public bool JeNepritel => Typ == TypMoba.Zombie || Typ == TypMoba.Pavouk;
+        public bool JeNepritel => Typ == TypMoba.Zombie || Typ == TypMoba.Pavouk || Typ == TypMoba.Enderman;
+        bool Utoci => JeNepritel && (Typ != TypMoba.Enderman || nastvany);
 
         public float MaxZdravi
         {
@@ -45,6 +48,7 @@ namespace Minecraft
                     case TypMoba.Kure: return 4;
                     case TypMoba.Zombie: return 20;
                     case TypMoba.Pavouk: return 16;
+                    case TypMoba.Enderman: return 30;
                     default: return 10;
                 }
             }
@@ -61,6 +65,7 @@ namespace Minecraft
                 {
                     case TypMoba.Zombie: return 1.7f;
                     case TypMoba.Pavouk: return 2.4f;
+                    case TypMoba.Enderman: return nastvany ? 2.6f : 0.7f;
                     case TypMoba.Kure: return 0.9f;
                     default: return 0.7f;
                 }
@@ -81,7 +86,7 @@ namespace Minecraft
             float vzdalenost = kHraci.Length();
             Vector2 pohyb;
 
-            if (JeNepritel && vzdalenost < DOHLED && vzdalenost > 1)
+            if (Utoci && vzdalenost < DOHLED && vzdalenost > 1)
             {
                 pohyb = kHraci / vzdalenost * Rychlost;             // jde po hráči
             }
@@ -96,6 +101,18 @@ namespace Minecraft
             }
 
             Pozice += pohyb + odhoz;
+
+            // enderman se občas kousek teleportuje
+            if (Typ == TypMoba.Enderman)
+            {
+                casTeleportu -= dt;
+                if (casTeleportu <= 0)
+                {
+                    casTeleportu = 3 + (float)nahoda.NextDouble() * 4;
+                    double u = nahoda.NextDouble() * Math.PI * 2;
+                    Pozice += new Vector2((float)Math.Cos(u), (float)Math.Sin(u)) * (100 + nahoda.Next(120));
+                }
+            }
             odhoz *= 0.8f;
 
             if (pohyb.LengthSquared() > 0.01f)
@@ -106,10 +123,10 @@ namespace Minecraft
             if (hori) Zdravi -= dt * 2;
 
             // útok na blízko
-            if (JeNepritel && vzdalenost < Velikost / 2 + 22 && casUtoku <= 0)
+            if (Utoci && vzdalenost < Velikost / 2 + 22 && casUtoku <= 0)
             {
-                casUtoku = Typ == TypMoba.Zombie ? 1f : 0.8f;
-                return Typ == TypMoba.Zombie ? 3 : 2;
+                casUtoku = Typ == TypMoba.Pavouk ? 0.8f : 1f;
+                return Typ == TypMoba.Zombie ? 3 : Typ == TypMoba.Enderman ? 4 : 2;
             }
             return 0;
         }
@@ -138,6 +155,7 @@ namespace Minecraft
             odhoz = smerOdhozu * 7;
 
             if (!JeNepritel) casUteku = 4;
+            if (Typ == TypMoba.Enderman) nastvany = true;
         }
 
         // co padne, když ho hráč zabije
@@ -151,6 +169,7 @@ namespace Minecraft
                 case TypMoba.Ovce: return (Predmet.Vlna, nahoda.Next(1, 3));
                 case TypMoba.Zombie: return (Predmet.ShnileMaso, nahoda.Next(0, 3));
                 case TypMoba.Pavouk: return (Predmet.Provazek, nahoda.Next(0, 3));
+                case TypMoba.Enderman: return (Predmet.EnderPerla, 1);
                 default: return (Predmet.Nic, 0);
             }
         }

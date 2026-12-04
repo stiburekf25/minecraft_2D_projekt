@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Minecraft
 {
-    enum DruhSlotu { Inventar, Mrizka, Vystup, Brneni, Truhla }
+    enum DruhSlotu { Inventar, Mrizka, Vystup, Brneni, Truhla, Pec }   // Pec: index 0 = vstup, 1 = palivo, 2 = výstup
 
     // Obrazovka inventáře jako v Minecraftu (E):
     //  - vlevo nahoře 4 sloty na brnění a postavička
@@ -15,6 +15,8 @@ namespace Minecraft
     //  - věci se přenáší myší:
     //      LMB = vzít / položit celý stack
     //      PMB = vzít půlku / položit jeden kus
+    //      držet PMB a táhnout = do každého slotu jeden kus
+    //      držet LMB a táhnout přes víc slotů = stack se rozdělí rovným dílem
     //      Shift + LMB = rychle přesunout (brnění se rovnou oblékne,
     //                    výsledek craftingu = vyrobit kolik to jde)
     internal class InventarObrazovka
@@ -40,6 +42,12 @@ namespace Minecraft
         Recept recept;
         Slot kurzor = new Slot();                   // co hráč drží myší
         Slot[] truhla;                              // otevřená truhla (null = není otevřená)
+        Pec pec;                                    // otevřená pec (null = není otevřená)
+
+        // tažení myší se stackem (jako v MC)
+        bool tahnePravym, tahneLevym;
+        HashSet<Slot> tazenePravym = new HashSet<Slot>();   // kam už při tažení PMB padl kus
+        List<Slot> tazeneLevym = new List<Slot>();          // přes které sloty se táhlo LMB
 
         static readonly Predmet[] ZASTUPNE_BRNENI =  // šedé obrysy v prázdných slotech
             { Predmet.ZlataHelma, Predmet.ZlatyKyrys, Predmet.ZlateKalhoty, Predmet.ZlateBoty };
@@ -59,6 +67,8 @@ namespace Minecraft
         {
             n = velikostMrizky;
             truhla = null;
+            pec = null;
+            ZrusTazeni();
             Otevreno = true;
             PrepocitejVystup();
         }
@@ -67,8 +77,27 @@ namespace Minecraft
         {
             n = 2;
             truhla = obsah;
+            pec = null;
+            ZrusTazeni();
             Otevreno = true;
             PrepocitejVystup();
+        }
+
+        public void OtevriPec(Pec otevrena)
+        {
+            n = 2;
+            truhla = null;
+            pec = otevrena;
+            ZrusTazeni();
+            Otevreno = true;
+            PrepocitejVystup();
+        }
+
+        void ZrusTazeni()
+        {
+            tahnePravym = tahneLevym = false;
+            tazenePravym.Clear();
+            tazeneLevym.Clear();
         }
 
         // vrátí true, když se všechno vrátilo do inventáře
@@ -83,6 +112,8 @@ namespace Minecraft
 
             Otevreno = false;
             truhla = null;
+            pec = null;     // věci v peci zůstávají a dál se pečou
+            ZrusTazeni();
             PrepocitejVystup();
             return vseSeVeslo;
         }
@@ -98,7 +129,8 @@ namespace Minecraft
         // ---------- rozložení ----------
 
         bool JeTruhla => truhla != null;
-        bool UkazPostavu => n == 2 && !JeTruhla;     // u pracovního stolu a truhly jako v MC bez postavičky
+        bool JePec => pec != null;
+        bool UkazPostavu => n == 2 && !JeTruhla && !JePec;     // u pracovního stolu a truhly jako v MC bez postavičky
 
         int PanelX => (sirkaObrazovky - SIRKA) / 2;
         int PanelY => (vyskaObrazovky - VYSKA) / 2;
@@ -137,6 +169,15 @@ namespace Minecraft
             return new Rectangle(LevyOkraj + (i % 9) * KROK, HorniCastY + 30 + (i / 9) * KROK, SLOT, SLOT);
         }
 
+        // pec: vstup nahoře, palivo dole, mezi nimi plamínek, vpravo výstup
+        Rectangle RectPece(int i)
+        {
+            int x = LevyOkraj + 3 * KROK, y = HorniCastY + 30;
+            if (i == 0) return new Rectangle(x, y, SLOT, SLOT);
+            if (i == 1) return new Rectangle(x, y + 2 * KROK, SLOT, SLOT);
+            return new Rectangle(x + 3 * KROK, y + KROK, SLOT, SLOT);
+        }
+
         List<(Rectangle Rect, DruhSlotu Druh, int Index)> VsechnySloty()
         {
             var sloty = new List<(Rectangle, DruhSlotu, int)>();
@@ -145,6 +186,11 @@ namespace Minecraft
             if (JeTruhla)
             {
                 for (int i = 0; i < Inventar.TRUHLA; i++) sloty.Add((RectTruhly(i), DruhSlotu.Truhla, i));
+                return sloty;
+            }
+            if (JePec)
+            {
+                for (int i = 0; i < 3; i++) sloty.Add((RectPece(i), DruhSlotu.Pec, i));
                 return sloty;
             }
 
@@ -163,6 +209,7 @@ namespace Minecraft
                 case DruhSlotu.Mrizka: return mrizka[index];
                 case DruhSlotu.Brneni: return inv.Brneni[index];
                 case DruhSlotu.Truhla: return truhla[index];
+                case DruhSlotu.Pec: return index == 0 ? pec.Vstup : index == 1 ? pec.Palivo : pec.Vystup;
                 default: return vystup;
             }
         }
@@ -183,6 +230,20 @@ namespace Minecraft
             bool pravy = mys.RightButton == ButtonState.Pressed && predchozi.RightButton == ButtonState.Released;
             bool shift = klav.IsKeyDown(Keys.LeftShift) || klav.IsKeyDown(Keys.RightShift);
 
+            // probíhá tažení? (pokračuje, dokud se tlačítko nepustí)
+            if (tahneLevym)
+            {
+                if (mys.LeftButton == ButtonState.Pressed) PridejKTazeniLevym(SlotProTazeni(mys.Position));
+                else DokonciTazeniLevym();
+                return;
+            }
+            if (tahnePravym)
+            {
+                if (mys.RightButton == ButtonState.Pressed) TahniPravym(SlotProTazeni(mys.Position));
+                else ZrusTazeni();
+                return;
+            }
+
             if (!levy && !pravy) return;
 
             foreach (var s in VsechnySloty())
@@ -193,17 +254,112 @@ namespace Minecraft
                     VezmiVystup(shift);
                 else if (s.Druh == DruhSlotu.Brneni)
                     KlikNaBrneni(s.Index, shift);
+                else if (s.Druh == DruhSlotu.Pec && s.Index == 2)
+                    VezmiZPece(shift);
                 else
                 {
                     Slot slot = DejSlot(s.Druh, s.Index);
 
                     if (levy && shift) RychlyPresun(s.Druh, s.Index);
-                    else if (levy) LevyKlik(slot);
-                    else PravyKlik(slot);
+                    else if (levy && kurzor.JePrazdny) LevyKlik(slot);
+                    else if (levy)
+                    {
+                        // položení se rozhodne až po puštění (klik = jako dřív, tažení = rozdělit)
+                        tahneLevym = true;
+                        tazeneLevym.Add(slot);
+                    }
+                    else
+                    {
+                        bool drzelNeco = !kurzor.JePrazdny;
+                        PravyKlik(slot);
+                        // s prázdnou myší se jen vzala půlka, tažení začíná jen s věcmi v ruce
+                        if (drzelNeco)
+                        {
+                            tahnePravym = true;
+                            tazenePravym.Add(slot);
+                        }
+                    }
 
                     PrepocitejVystup();
                 }
                 return;
+            }
+        }
+
+        // slot pod myší, do kterého se smí táhnout (ne brnění, výsledek craftingu ani výstup pece)
+        Slot SlotProTazeni(Point mys)
+        {
+            foreach (var s in VsechnySloty())
+                if (s.Rect.Contains(mys) && s.Druh != DruhSlotu.Vystup && s.Druh != DruhSlotu.Brneni &&
+                    !(s.Druh == DruhSlotu.Pec && s.Index == 2))
+                    return DejSlot(s.Druh, s.Index);
+            return null;
+        }
+
+        // vejde se sem aspoň jeden kus z myši?
+        bool VejdeSe(Slot slot)
+        {
+            return slot.JePrazdny ||
+                   (slot.Predmet == kurzor.Predmet && slot.Pocet < InfoPredmetu.MaxVStacku(slot.Predmet));
+        }
+
+        // PMB tažení: do každého nového slotu právě jeden kus
+        void TahniPravym(Slot slot)
+        {
+            if (slot == null || kurzor.JePrazdny || !tazenePravym.Add(slot)) return;
+            if (!VejdeSe(slot)) return;
+
+            slot.Nastav(kurzor.Predmet, slot.Pocet + 1);
+            kurzor.Nastav(kurzor.Predmet, kurzor.Pocet - 1);
+            PrepocitejVystup();
+        }
+
+        void PridejKTazeniLevym(Slot slot)
+        {
+            // víc slotů, než je kusů, nemá smysl (každý musí dostat aspoň jeden)
+            if (slot == null || tazeneLevym.Contains(slot) || !VejdeSe(slot) || tazeneLevym.Count >= kurzor.Pocet) return;
+            tazeneLevym.Add(slot);
+        }
+
+        void DokonciTazeniLevym()
+        {
+            if (tazeneLevym.Count == 1)
+                LevyKlik(tazeneLevym[0]);      // obyčejný klik
+            else
+            {
+                // rozdělit rovným dílem, zbytek zůstane na myši
+                List<Slot> cile = tazeneLevym.FindAll(VejdeSe);
+                int dil = cile.Count > 0 ? kurzor.Pocet / cile.Count : 0;
+                int max = InfoPredmetu.MaxVStacku(kurzor.Predmet);
+                foreach (Slot slot in cile)
+                {
+                    int kolik = Math.Min(dil, max - slot.Pocet);
+                    slot.Nastav(kurzor.Predmet, slot.Pocet + kolik);
+                    kurzor.Nastav(kurzor.Predmet, kurzor.Pocet - kolik);
+                }
+            }
+            ZrusTazeni();
+            PrepocitejVystup();
+        }
+
+        // výstup pece: jen brát
+        void VezmiZPece(bool shift)
+        {
+            Slot slot = pec.Vystup;
+            if (slot.JePrazdny) return;
+
+            if (shift)
+                slot.Nastav(slot.Predmet, inv.PridejDo(slot.Predmet, slot.Pocet, 0, Inventar.POCET_SLOTU));
+            else if (kurzor.JePrazdny)
+            {
+                kurzor.Nastav(slot.Predmet, slot.Pocet);
+                slot.Vyprazdni();
+            }
+            else if (kurzor.Predmet == slot.Predmet)
+            {
+                int kolik = Math.Min(InfoPredmetu.MaxVStacku(slot.Predmet) - kurzor.Pocet, slot.Pocet);
+                kurzor.Pocet += kolik;
+                slot.Nastav(slot.Predmet, slot.Pocet - kolik);
             }
         }
 
@@ -293,6 +449,19 @@ namespace Minecraft
                 return;
             }
 
+            // u pece: pec -> inventář, z inventáře co jde péct do vstupu a palivo do paliva
+            if (druh == DruhSlotu.Pec)
+            {
+                slot.Nastav(slot.Predmet, inv.PridejDo(slot.Predmet, slot.Pocet, 0, Inventar.POCET_SLOTU));
+                return;
+            }
+            if (JePec && (Pec.Vysledek(slot.Predmet) != Predmet.Nic || Pec.DobaHoreni(slot.Predmet) > 0))
+            {
+                Slot cil = Pec.Vysledek(slot.Predmet) != Predmet.Nic ? pec.Vstup : pec.Palivo;
+                slot.Nastav(slot.Predmet, Inventar.PridejDoSlotu(new[] { cil }, slot.Predmet, slot.Pocet, 0, 1));
+                return;
+            }
+
             // brnění se rovnou oblékne, když je jeho slot volný
             TypBrneni typ = InfoPredmetu.TypBrneni(slot.Predmet);
             if (druh == DruhSlotu.Inventar && typ != TypBrneni.Zadne && inv.Brneni[(int)typ].JePrazdny)
@@ -374,13 +543,17 @@ namespace Minecraft
         void KresliSlot(SpriteBatch sb, Slot slot, Rectangle r, Point mys)
         {
             KresliPozadiSlotu(sb, r, mys);
+            // sloty, přes které se táhne LMB, se zvýrazní
+            if (tahneLevym && tazeneLevym.Count > 1 && tazeneLevym.Contains(slot))
+                hud.Obdelnik(sb, r, Color.White * 0.4f);
             hud.KresliObsahSlotu(sb, slot, r);
         }
 
-        void KresliSipku(SpriteBatch sb, int x, int y, Color barva)
+        // delka < 31 = nakreslí se jen kus šipky (postup pečení)
+        void KresliSipku(SpriteBatch sb, int x, int y, Color barva, int delka = 31)
         {
-            hud.Obdelnik(sb, new Rectangle(x, y - 3, 22, 6), barva);
-            for (int i = 0; i < 9; i++)
+            hud.Obdelnik(sb, new Rectangle(x, y - 3, Math.Min(22, delka), 6), barva);
+            for (int i = 0; i < 9 && 22 + i < delka; i++)
                 hud.Obdelnik(sb, new Rectangle(x + 22 + i, y - 9 + i, 1, 18 - 2 * i), barva);
         }
 
@@ -422,6 +595,28 @@ namespace Minecraft
                 sb.DrawString(hud.Pismo, "Truhla", new Vector2(LevyOkraj, HorniCastY + 4), sedyText);
                 for (int i = 0; i < Inventar.TRUHLA; i++)
                     KresliSlot(sb, truhla[i], RectTruhly(i), mys);
+            }
+            else if (JePec)
+            {
+                sb.DrawString(hud.Pismo, "Pec", new Vector2(LevyOkraj, HorniCastY + 4), sedyText);
+                KresliSlot(sb, pec.Vstup, RectPece(0), mys);
+                KresliSlot(sb, pec.Palivo, RectPece(1), mys);
+                KresliSlot(sb, pec.Vystup, RectPece(2), mys);
+
+                // plamínek mezi vstupem a palivem: čím víc paliva zbývá, tím je vyšší
+                Rectangle ohen = new Rectangle(RectPece(0).X + 13, RectPece(0).Bottom + 12, 24, 24);
+                hud.Obdelnik(sb, ohen, new Color(110, 110, 110));
+                if (pec.HoriTed)
+                {
+                    int v = (int)Math.Ceiling(ohen.Height * Math.Min(1f, pec.Hori / pec.HoriCelkem));
+                    hud.Obdelnik(sb, new Rectangle(ohen.X, ohen.Bottom - v, ohen.Width, v), new Color(255, 140, 30));
+                    hud.Obdelnik(sb, new Rectangle(ohen.X + 7, ohen.Bottom - v / 2, 10, v / 2), new Color(255, 230, 90));
+                }
+
+                // šipka ke výstupu se plní podle postupu pečení
+                int sx = (RectPece(0).Right + RectPece(2).X) / 2 - 15, sy = RectPece(2).Center.Y;
+                KresliSipku(sb, sx, sy, new Color(90, 90, 90));
+                KresliSipku(sb, sx, sy, Color.White, (int)(31 * pec.Postup));
             }
             else
             {
@@ -473,7 +668,11 @@ namespace Minecraft
             hud.Obdelnik(sb, new Rectangle(ox + x * JEDNOTKA, oy + y * JEDNOTKA, w * JEDNOTKA, h * JEDNOTKA), barva);
         }
 
-        Color BarvaBrneni(Slot slot) => InfoPredmetu.JeDiamantove(slot.Predmet) ? Textury.DIAMANTOVA : Textury.ZLATA;
+        Color BarvaBrneni(Slot slot) => InfoPredmetu.JeDiamantove(slot.Predmet) ? Textury.DIAMANTOVA :
+                                        JeZelezne(slot.Predmet) ? Textury.ZELEZNA : Textury.ZLATA;
+
+        static bool JeZelezne(Predmet p) => p == Predmet.ZeleznaHelma || p == Predmet.ZeleznyKyrys ||
+                                            p == Predmet.ZelezneKalhoty || p == Predmet.ZelezneBoty;
 
         void KresliPostavu(SpriteBatch sb, Rectangle box)
         {

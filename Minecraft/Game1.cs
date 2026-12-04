@@ -13,13 +13,13 @@ namespace Minecraft
     {
         public enum TypBiomu { Louka, Doly, Snezny, Poust, End }
 
-        public enum Louka { Trava, Drevo, Pole }
-        public enum Doly { Kamen, Zlato, Diamanty }
-        public enum Snezny { Snih, Led, Dyne }
+        public enum Louka { Trava, Drevo, Pole, Briza, Voda, Kvetina, VysokaTrava }
+        public enum Doly { Kamen, Zlato, Diamanty, Uhli, Zelezo }
+        public enum Snezny { Snih, Led, Dyne, Smrk }
         public enum Poust { Pisek, Kaktus, Krovi }
-        public enum End { EndKamen, Obsidian }
+        public enum End { EndKamen, Obsidian, Prazdno }
     }
-    public class Game1 : Game
+    public partial class Game1 : Game
     {
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
@@ -68,13 +68,8 @@ namespace Minecraft
         float cas_dne = 0;              // 0 = ráno
         bool JeNoc => cas_dne >= DELKA_DNE;
 
-        // ---------- End a drak ----------
-        const int VELIKOST_ENDU = 3;    // End je 3x3 biomy
-        Point end_klic;                 // levý horní biom Endu
-        Rectangle end_oblast;           // End ve světových souřadnicích
+        // ---------- End a drak (zbytek v Game1.End.cs) ----------
         Drak drak;
-
-        bool HracVEndu => end_oblast.Contains(StredHrace().ToPoint());
 
         // ---------- těžení ----------
         bool ma_cil;
@@ -152,19 +147,15 @@ namespace Minecraft
 
             // textury předmětů (bloky z Content + pixel art pro ostatní)
             Textury.Nacti(GraphicsDevice, textury_vsech_biomu, Content.Load<Texture2D>("crafting"));
+            // nové dlaždice (voda, rudy, bříza, smrk, květiny) - Textury.Biomy.cs
+            Textury.DoplnBiomy(GraphicsDevice, textury_vsech_biomu, Content.Load<Texture2D>("brezove_drevo"));
 
             int sirka = _graphics.PreferredBackBufferWidth;
             int vyska = _graphics.PreferredBackBufferHeight;
             hud = new Hud(Content.Load<SpriteFont>("pismo"), sirka, vyska);
             obrazovka_inventare = new InventarObrazovka(hud, inventar, sirka, vyska);
 
-            // End leží náhodným směrem asi 6 biomů od startu
-            double smer_endu = nahoda.NextDouble() * Math.PI * 2;
-            end_klic = new Point((int)Math.Round(Math.Cos(smer_endu) * 6) - 1,
-                                 (int)Math.Round(Math.Sin(smer_endu) * 6) - 1);
-            end_oblast = new Rectangle(end_klic.X * Biome.VELIKOST, end_klic.Y * Biome.VELIKOST,
-                                       VELIKOST_ENDU * Biome.VELIKOST, VELIKOST_ENDU * Biome.VELIKOST);
-            drak = new Drak(end_oblast);
+            drak = new Drak(STRED_ENDU, Biome.POLOMER_OSTROVA * Biome.DLAZDICE);
 
             svet = new Dictionary<Point, Biome>();
         }
@@ -192,21 +183,11 @@ namespace Minecraft
             return klav.IsKeyDown(klavesa) && !predchozi_klavesnice.IsKeyDown(klavesa);
         }
 
-        // biom podle "teploty" a "vlhkosti" ze šumu -> sousední biomy bývají stejné,
-        // takže vznikají větší oblasti (zima vedle zimy, poušť vedle pouště...)
+        // End, nebo biom podle "teploty" a "vlhkosti" ze šumu
         Katalog.TypBiomu VyberBiom(Point klic)
         {
-            if (klic.X >= end_klic.X && klic.X < end_klic.X + VELIKOST_ENDU &&
-                klic.Y >= end_klic.Y && klic.Y < end_klic.Y + VELIKOST_ENDU)
-                return Katalog.TypBiomu.End;
-
-            double teplota = Sum.Hodnota(klic.X, klic.Y, 3, 10);
-            double vlhkost = Sum.Hodnota(klic.X, klic.Y, 3, 20);
-
-            if (teplota < 0.35) return Katalog.TypBiomu.Snezny;
-            if (teplota > 0.65) return Katalog.TypBiomu.Poust;
-            if (vlhkost < 0.4) return Katalog.TypBiomu.Doly;
-            return Katalog.TypBiomu.Louka;
+            // každé políčko si biom určí samo (Biome.Biomy.cs), tady jen biom uprostřed kusu
+            return Biome.BiomNa(klic.X * Biome.POCET + Biome.POCET / 2, klic.Y * Biome.POCET + Biome.POCET / 2);
         }
 
         void GenerujOkoli()
@@ -227,8 +208,9 @@ namespace Minecraft
                         Katalog.TypBiomu typ = VyberBiom(klic);
                         Vector2 pozice = new Vector2(klic.X * Biome.VELIKOST, klic.Y * Biome.VELIKOST);
 
-                        svet.Add(klic, new Biome(textury_vsech_biomu, typ, pozice));
-                        SpawnniZvirata(typ, pozice);
+                        Biome novy = new Biome(textury_vsech_biomu, typ, pozice);
+                        svet.Add(klic, novy);
+                        SpawnniZvirata(novy.Typ, pozice);   // zvířata podle převažujícího biomu
                     }
                 }
         }
@@ -276,7 +258,7 @@ namespace Minecraft
         // v noci se kolem hráče (mimo obrazovku) objevují nepřátelé
         void SpawnniNepratele(float dt)
         {
-            if (!JeNoc) return;
+            if (!JeNoc || HracVEndu) return;     // v Endu je jen drak
 
             cas_spawnu -= dt;
             if (cas_spawnu > 0) return;
@@ -290,9 +272,10 @@ namespace Minecraft
             double uhel = nahoda.NextDouble() * Math.PI * 2;
             float vzdalenost = 700 + nahoda.Next(250);
             Vector2 kde = StredHrace() + new Vector2((float)Math.Cos(uhel), (float)Math.Sin(uhel)) * vzdalenost;
-            if (end_oblast.Contains(kde.ToPoint())) return;     // v Endu je jen drak
+            if (BlizkoPochodne(kde)) return;                    // u pochodní se nespawnuje (Game1.Vyroba.cs)
 
-            moby.Add(new Mob(nahoda.NextDouble() < 0.7 ? TypMoba.Zombie : TypMoba.Pavouk, kde));
+            double druh = nahoda.NextDouble();
+            moby.Add(new Mob(druh < 0.15 ? TypMoba.Enderman : druh < 0.7 ? TypMoba.Zombie : TypMoba.Pavouk, kde));
         }
 
         void AktualizujMoby(float dt)
@@ -303,7 +286,8 @@ namespace Minecraft
             {
                 float utok = mob.Aktualizuj(dt, hrac, !JeNoc);
                 if (utok > 0)
-                    ZranHrace(utok, mob.Typ == TypMoba.Zombie ? "Sežral tě zombie!" : "Zabil tě pavouk!");
+                    ZranHrace(utok, mob.Typ == TypMoba.Zombie ? "Sežral tě zombie!" :
+                                    mob.Typ == TypMoba.Enderman ? "Zabil tě Enderman!" : "Zabil tě pavouk!");
             }
 
             // mrtví a příliš vzdálení nepřátelé zmizí
@@ -322,7 +306,7 @@ namespace Minecraft
             bool kliknuto = mys.LeftButton == ButtonState.Pressed && predchozi_mys.LeftButton == ButtonState.Released;
 
             // drak (je velký, proto dosah počítáme k okraji jeho těla)
-            drak_pod_mysi = drak.Zivy && drak.Rect.Contains(mys_svet) &&
+            drak_pod_mysi = drak.Zivy && HracVEndu && drak.Rect.Contains(mys_svet) &&
                             Vector2.Distance(drak.Pozice, StredHrace()) <= DOSAH + drak.Rect.Width / 2;
             if (drak_pod_mysi)
             {
@@ -423,11 +407,14 @@ namespace Minecraft
             if (InfoPredmetu.SilaKrumpace(v_ruce) < info.PotrebnaSila)
             {
                 if (predchozi_mys.LeftButton == ButtonState.Released)
-                    UkazZpravu(info.PotrebnaSila == 1 ? "Na tohle potřebuješ krumpáč!" : "Na tohle potřebuješ aspoň kamenný krumpáč!");
+                    UkazZpravu(info.PotrebnaSila == 1 ? "Na tohle potřebuješ krumpáč!" :
+                               info.PotrebnaSila == 2 ? "Na tohle potřebuješ aspoň kamenný krumpáč!" :
+                               info.PotrebnaSila == 3 ? "Na tohle potřebuješ aspoň železný krumpáč!" :
+                                                        "Na tohle potřebuješ diamantový krumpáč!");
                 return;
             }
 
-            postup_tezeni += dt * InfoPredmetu.RychlostTezeni(v_ruce) / info.Tvrdost;
+            postup_tezeni += dt * InfoPredmetu.RychlostTezeni(v_ruce, info.Nastroj) / info.Tvrdost;
 
             if (postup_tezeni >= 1)
             {
@@ -442,6 +429,7 @@ namespace Minecraft
                                 vseSeVeslo &= inventar.Pridej(slot.Predmet, slot.Pocet);
                         if (!vseSeVeslo) UkazZpravu("Inventář je plný, něco z truhly se ztratilo!");
                     }
+                    VysypPec(biom, r, s);   // z pece vypadne její obsah (Game1.Vyroba.cs)
 
                     biom.Vytez(r, s);
                     vycerpani += 0.1f;      // těžení unavuje
@@ -481,6 +469,13 @@ namespace Minecraft
                 return;
             }
 
+            // 1c) otevřít pec (dřív než jídlo, ať se syrové maso nesní)
+            if (ma_cil && cil_biom.JePec(cil_r, cil_s))
+            {
+                obrazovka_inventare.OtevriPec(cil_biom.DejPec(cil_r, cil_s));
+                return;
+            }
+
             Predmet v_ruce = inventar.VybranySlot.Predmet;
 
             // 2) najíst se
@@ -512,6 +507,12 @@ namespace Minecraft
 
         void Spat(Rectangle postel)
         {
+            if (HracVEndu)
+            {
+                UkazZpravu("V Endu se spát nedá.");     // jinak by se oživení nastavilo do Endu
+                return;
+            }
+
             // oživovat se budeš u postele
             start_hrace = postel.Center.ToVector2() - velikost_hrace / 2;
 
@@ -602,9 +603,21 @@ namespace Minecraft
             hlad = MAX_HLAD;
             vycerpani = 0;
             poskozeni = 0;
+            if (HracVEndu) OpustEnd();      // smrt v Endu = oživení doma
             pozice_hrace = start_hrace;
             UkazZpravu(proc);
         }
+
+        // háčky pro Game1.Vyroba.cs, Game1.End.cs a Game1.Biomy.cs (když soubor chybí, nic se nevolá)
+        partial void AktualizujVyroba(float dt);
+        partial void AktualizujEnd(float dt);
+        partial void AktualizujBiomy(float dt);
+        partial void KresliSvetVyroba(Vector2 kamera);
+        partial void KresliSvetEnd(Vector2 kamera);
+        partial void KresliSvetBiomy(Vector2 kamera);
+        partial void KresliUIVyroba();
+        partial void KresliUIEnd();
+        partial void KresliUIBiomy();
 
         protected override void Update(GameTime gameTime)
         {
@@ -647,7 +660,7 @@ namespace Minecraft
                 if (klav.IsKeyDown(Keys.A)) smer.X -= 1;
             }
 
-            pozice_hrace += smer * 3;
+            pozice_hrace += smer * (VeVode() ? 1.5f : 3);   // ve vodě poloviční rychlost
 
             GenerujOkoli();
 
@@ -670,12 +683,10 @@ namespace Minecraft
             SpawnniNepratele(dt);
             AktualizujMoby(dt);
 
-            // drak útočí jen na hráče v Endu
-            if (drak.Zivy)
-            {
-                float utok = drak.Aktualizuj(dt, StredHrace(), HracVEndu);
-                if (utok > 0) ZranHrace(utok, "Zabil tě Ender drak!");
-            }
+            // rozšíření z dalších souborů (Game1.*.cs)
+            AktualizujVyroba(dt);
+            AktualizujEnd(dt);
+            AktualizujBiomy(dt);
 
             if (cas_zpravy > 0) cas_zpravy -= dt;
             if (cas_bolesti > 0) cas_bolesti -= dt;
@@ -707,6 +718,10 @@ namespace Minecraft
 
             foreach (Biome biom in svet.Values)
                 biom.Vykreslit(_spriteBatch, kamera);
+
+            KresliSvetVyroba(kamera);
+            KresliSvetEnd(kamera);
+            KresliSvetBiomy(kamera);
 
             // zvýraznění bloku pod myší
             if (ma_cil)
@@ -747,7 +762,7 @@ namespace Minecraft
             else _spriteBatch.Draw(textura_steve_nahoru, steve, barva_steva);
 
             // drak létá nad vším ostatním
-            if (drak.Zivy)
+            if (drak.Zivy && HracVEndu)
             {
                 drak.Kresli(_spriteBatch, kamera);
                 if (drak_pod_mysi)
@@ -758,11 +773,9 @@ namespace Minecraft
                 }
             }
 
-            // noc = ztmavení celé obrazovky
+            // noc = ztmavení po políčkách, u pochodní je světlo (Game1.Vyroba.cs)
             Rectangle cela = new Rectangle(0, 0, _graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight);
-            float tma = Tma();
-            if (tma > 0)
-                hud.Obdelnik(_spriteBatch, cela, new Color(5, 5, 30) * (tma * 0.6f));
+            KresliTmu(kamera, HracVEndu ? 0 : Tma());     // v Endu není noc
 
             // zásah = červené bliknutí
             if (cas_bolesti > 0)
@@ -772,21 +785,15 @@ namespace Minecraft
             hud.KresliNapovedu(_spriteBatch);
             hud.KresliCasDne(_spriteBatch, JeNoc);
 
-            if (drak.Zivy)
-            {
-                if (HracVEndu)
-                    hud.KresliZdraviDraka(_spriteBatch, drak.Zdravi / Drak.MAX_ZDRAVI);
-                else
-                {
-                    // šipka ukazuje, kterým směrem je End
-                    Vector2 k_endu = end_oblast.Center.ToVector2() - StredHrace();
-                    hud.KresliSipkuKEndu(_spriteBatch, (float)Math.Atan2(k_endu.X, -k_endu.Y),
-                                         (int)(k_endu.Length() / Biome.DLAZDICE));
-                }
-            }
+            if (drak.Zivy && HracVEndu)
+                hud.KresliZdraviDraka(_spriteBatch, drak.Zdravi / Drak.MAX_ZDRAVI);
             hud.KresliZdraviAHlad(_spriteBatch, zdravi, hlad);
             hud.KresliBrneni(_spriteBatch, inventar.BodyBrneni());
             hud.KresliHotbar(_spriteBatch, inventar);
+
+            KresliUIVyroba();
+            KresliUIEnd();
+            KresliUIBiomy();
 
             if (otevreno)
                 obrazovka_inventare.Kresli(_spriteBatch, Mouse.GetState().Position);

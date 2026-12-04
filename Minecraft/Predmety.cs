@@ -19,8 +19,24 @@ namespace Minecraft
 
         // brnění
         ZlataHelma, ZlatyKyrys, ZlateKalhoty, ZlateBoty,
-        DiamantovaHelma, DiamantovyKyrys, DiamantoveKalhoty, DiamantoveBoty
+        DiamantovaHelma, DiamantovyKyrys, DiamantoveKalhoty, DiamantoveBoty,
+
+        // --- výroba (sekery, železo, pec, pochodně) ---
+        Uhli, ZeleznaRuda, ZeleznyIngot, Sklo, Pec, Pochoden,
+        DrevenaSekera, KamennaSekera, ZeleznaSekera, DiamantovaSekera,
+        ZeleznyKrumpac, ZeleznyMec,
+        ZeleznaHelma, ZeleznyKyrys, ZelezneKalhoty, ZelezneBoty,
+        PeceneVeprove, PeceneHovezi, PeceneKureci,
+
+        // --- End ---
+        EnderPerla, OkoEndu, EndPortalRam,
+
+        // --- biomy ---
+        BrezoveDrevo,
     }
+
+    // na co je nástroj (a jaký nástroj blok zrychlí)
+    public enum TypNastroje { Zadny, Krumpac, Sekera }
 
     // pořadí slotů na brnění (shora dolů jako v MC)
     public enum TypBrneni { Zadne = -1, Helma = 0, Kyrys = 1, Kalhoty = 2, Boty = 3 }
@@ -71,30 +87,77 @@ namespace Minecraft
                 case Predmet.DiamantovyKyrys: return "Diamantový kyrys";
                 case Predmet.DiamantoveKalhoty: return "Diamantové kalhoty";
                 case Predmet.DiamantoveBoty: return "Diamantové boty";
+                case Predmet.Uhli: return "Uhlí";
+                case Predmet.ZeleznaRuda: return "Železná ruda";
+                case Predmet.ZeleznyIngot: return "Železný ingot";
+                case Predmet.Sklo: return "Sklo";
+                case Predmet.Pec: return "Pec";
+                case Predmet.Pochoden: return "Pochodeň";
+                case Predmet.DrevenaSekera: return "Dřevěná sekera";
+                case Predmet.KamennaSekera: return "Kamenná sekera";
+                case Predmet.ZeleznaSekera: return "Železná sekera";
+                case Predmet.DiamantovaSekera: return "Diamantová sekera";
+                case Predmet.ZeleznyKrumpac: return "Železný krumpáč";
+                case Predmet.ZeleznyMec: return "Železný meč";
+                case Predmet.ZeleznaHelma: return "Železná helma";
+                case Predmet.ZeleznyKyrys: return "Železný kyrys";
+                case Predmet.ZelezneKalhoty: return "Železné kalhoty";
+                case Predmet.ZelezneBoty: return "Železné boty";
+                case Predmet.PeceneVeprove: return "Pečené vepřové";
+                case Predmet.PeceneHovezi: return "Steak";
+                case Predmet.PeceneKureci: return "Pečené kuřecí";
+                case Predmet.EnderPerla: return "Ender perla";
+                case Predmet.OkoEndu: return "Oko Endu";
+                case Predmet.EndPortalRam: return "Rám End portálu";
+                case Predmet.BrezoveDrevo: return "Březové dřevo";
                 default: return "";
             }
         }
 
-        // síla krumpáče: 0 = ruka, 1 = dřevěný, 2 = kamenný, 3 = diamantový
+        // síla krumpáče: 0 = ruka, 1 = dřevěný, 2 = kamenný, 3 = železný, 4 = diamantový
         public static int SilaKrumpace(Predmet p)
+        {
+            return Nastroj(p) == TypNastroje.Krumpac ? Uroven(p) : 0;
+        }
+
+        // úroveň nástroje: 1 = dřevo, 2 = kámen, 3 = železo, 4 = diamant (0 = není nástroj)
+        public static int Uroven(Predmet p)
         {
             switch (p)
             {
-                case Predmet.DrevenyKrumpac: return 1;
-                case Predmet.KamennyKrumpac: return 2;
-                case Predmet.DiamantovyKrumpac: return 3;
+                case Predmet.DrevenyKrumpac: case Predmet.DrevenaSekera: return 1;
+                case Predmet.KamennyKrumpac: case Predmet.KamennaSekera: return 2;
+                case Predmet.ZeleznyKrumpac: case Predmet.ZeleznaSekera: return 3;
+                case Predmet.DiamantovyKrumpac: case Predmet.DiamantovaSekera: return 4;
                 default: return 0;
             }
         }
 
-        // kolikrát rychleji se s tímhle v ruce těží
-        public static float RychlostTezeni(Predmet p)
+        public static TypNastroje Nastroj(Predmet p)
         {
             switch (p)
             {
-                case Predmet.DrevenyKrumpac: return 2f;
-                case Predmet.KamennyKrumpac: return 4f;
-                case Predmet.DiamantovyKrumpac: return 7f;
+                case Predmet.DrevenyKrumpac: case Predmet.KamennyKrumpac:
+                case Predmet.ZeleznyKrumpac: case Predmet.DiamantovyKrumpac:
+                    return TypNastroje.Krumpac;
+                case Predmet.DrevenaSekera: case Predmet.KamennaSekera:
+                case Predmet.ZeleznaSekera: case Predmet.DiamantovaSekera:
+                    return TypNastroje.Sekera;
+                default: return TypNastroje.Zadny;
+            }
+        }
+
+        // kolikrát rychleji se s tímhle v ruce těží blok, který chce daný nástroj
+        // (krumpáč zrychlí kámen a rudy, sekera dřevo; špatný nástroj = jako ruka)
+        public static float RychlostTezeni(Predmet p, TypNastroje potrebny)
+        {
+            if (potrebny == TypNastroje.Zadny || Nastroj(p) != potrebny) return 1f;
+            switch (Uroven(p))
+            {
+                case 1: return 2f;
+                case 2: return 4f;
+                case 3: return 6f;
+                case 4: return 8f;
                 default: return 1f;
             }
         }
@@ -110,6 +173,9 @@ namespace Minecraft
                 case Predmet.Hovezi: return 4;
                 case Predmet.Kureci: return 2;
                 case Predmet.ShnileMaso: return 2;
+                case Predmet.PeceneVeprove: return 8;
+                case Predmet.PeceneHovezi: return 8;
+                case Predmet.PeceneKureci: return 6;
                 default: return 0;
             }
         }
@@ -125,13 +191,20 @@ namespace Minecraft
                 case Predmet.DrevenyKrumpac: return 2;
                 case Predmet.KamennyKrumpac: return 3;
                 case Predmet.DiamantovyKrumpac: return 5;
+                case Predmet.ZeleznyMec: return 6;
+                case Predmet.ZeleznyKrumpac: return 4;
+                case Predmet.DrevenaSekera: return 3;
+                case Predmet.KamennaSekera: return 4;
+                case Predmet.ZeleznaSekera: return 5;
+                case Predmet.DiamantovaSekera: return 6;
                 default: return 1;
             }
         }
 
         public static bool JeMec(Predmet p)
         {
-            return p == Predmet.DrevenyMec || p == Predmet.KamennyMec || p == Predmet.DiamantovyMec;
+            return p == Predmet.DrevenyMec || p == Predmet.KamennyMec || p == Predmet.DiamantovyMec ||
+                   p == Predmet.ZeleznyMec;
         }
 
         // dá se to položit na zem jako blok?
@@ -155,6 +228,10 @@ namespace Minecraft
                 case Predmet.Pisek:
                 case Predmet.Kaktus:
                 case Predmet.Cesta:
+                case Predmet.Pec:
+                case Predmet.Pochoden:
+                case Predmet.Sklo:
+                case Predmet.BrezoveDrevo:
                     return true;
                 default:
                     return false;
@@ -169,6 +246,10 @@ namespace Minecraft
                 case Predmet.ZlatyKyrys: case Predmet.DiamantovyKyrys: return Minecraft.TypBrneni.Kyrys;
                 case Predmet.ZlateKalhoty: case Predmet.DiamantoveKalhoty: return Minecraft.TypBrneni.Kalhoty;
                 case Predmet.ZlateBoty: case Predmet.DiamantoveBoty: return Minecraft.TypBrneni.Boty;
+                case Predmet.ZeleznaHelma: return Minecraft.TypBrneni.Helma;
+                case Predmet.ZeleznyKyrys: return Minecraft.TypBrneni.Kyrys;
+                case Predmet.ZelezneKalhoty: return Minecraft.TypBrneni.Kalhoty;
+                case Predmet.ZelezneBoty: return Minecraft.TypBrneni.Boty;
                 default: return Minecraft.TypBrneni.Zadne;
             }
         }
@@ -186,6 +267,10 @@ namespace Minecraft
                 case Predmet.DiamantovyKyrys: return 8;
                 case Predmet.DiamantoveKalhoty: return 6;
                 case Predmet.DiamantoveBoty: return 3;
+                case Predmet.ZeleznaHelma: return 2;
+                case Predmet.ZeleznyKyrys: return 6;
+                case Predmet.ZelezneKalhoty: return 5;
+                case Predmet.ZelezneBoty: return 2;
                 default: return 0;
             }
         }
@@ -199,7 +284,7 @@ namespace Minecraft
         // nástroje a brnění se nestackují
         public static int MaxVStacku(Predmet p)
         {
-            if (SilaKrumpace(p) > 0 || JeMec(p) || TypBrneni(p) != Minecraft.TypBrneni.Zadne) return 1;
+            if (Nastroj(p) != TypNastroje.Zadny || JeMec(p) || TypBrneni(p) != Minecraft.TypBrneni.Zadne) return 1;
             return 64;
         }
     }

@@ -73,6 +73,15 @@ namespace Minecraft
             new Recept(Predmet.DiamantovyKrumpac, 1, new[] { "DDD",
                                                              " T ",
                                                              " T " }, ('D', Predmet.Diamant), ('T', Predmet.Tycka)),
+            new Recept(Predmet.ZeleznyKrumpac, 1, new[] { "III",
+                                                          " T ",
+                                                          " T " }, ('I', Predmet.ZeleznyIngot), ('T', Predmet.Tycka)),
+
+            // sekery (zrcadlově to jde taky)
+            new Recept(Predmet.DrevenaSekera, 1, new[] { "XX", "XT", " T" }, ('X', Predmet.Prkna), ('T', Predmet.Tycka)),
+            new Recept(Predmet.KamennaSekera, 1, new[] { "XX", "XT", " T" }, ('X', Predmet.Kamen), ('T', Predmet.Tycka)),
+            new Recept(Predmet.ZeleznaSekera, 1, new[] { "XX", "XT", " T" }, ('X', Predmet.ZeleznyIngot), ('T', Predmet.Tycka)),
+            new Recept(Predmet.DiamantovaSekera, 1, new[] { "XX", "XT", " T" }, ('X', Predmet.Diamant), ('T', Predmet.Tycka)),
 
             new Recept(Predmet.Chleba, 1, new[] { "WWW" }, ('W', Predmet.Psenice)),
 
@@ -80,6 +89,13 @@ namespace Minecraft
             new Recept(Predmet.DrevenyMec, 1, new[] { "X", "X", "T" }, ('X', Predmet.Prkna), ('T', Predmet.Tycka)),
             new Recept(Predmet.KamennyMec, 1, new[] { "X", "X", "T" }, ('X', Predmet.Kamen), ('T', Predmet.Tycka)),
             new Recept(Predmet.DiamantovyMec, 1, new[] { "X", "X", "T" }, ('X', Predmet.Diamant), ('T', Predmet.Tycka)),
+            new Recept(Predmet.ZeleznyMec, 1, new[] { "X", "X", "T" }, ('X', Predmet.ZeleznyIngot), ('T', Predmet.Tycka)),
+
+            // pec z 8 kamenů, pochodně z uhlí a tyčky
+            new Recept(Predmet.Pec, 1, new[] { "KKK",
+                                               "K K",
+                                               "KKK" }, ('K', Predmet.Kamen)),
+            new Recept(Predmet.Pochoden, 4, new[] { "U", "T" }, ('U', Predmet.Uhli), ('T', Predmet.Tycka)),
 
             // postel: 3 vlny nahoře, 3 prkna (nebo 3 dřeva) dole
             new Recept(Predmet.Postel, 1, new[] { "VVV",
@@ -113,6 +129,22 @@ namespace Minecraft
                                                              "X X" }, ('X', Predmet.Diamant)),
             new Recept(Predmet.DiamantoveBoty, 1, new[] { "X X",
                                                           "X X" }, ('X', Predmet.Diamant)),
+
+            new Recept(Predmet.ZeleznaHelma, 1, new[] { "XXX",
+                                                        "X X" }, ('X', Predmet.ZeleznyIngot)),
+            new Recept(Predmet.ZeleznyKyrys, 1, new[] { "X X",
+                                                        "XXX",
+                                                        "XXX" }, ('X', Predmet.ZeleznyIngot)),
+            new Recept(Predmet.ZelezneKalhoty, 1, new[] { "XXX",
+                                                          "X X",
+                                                          "X X" }, ('X', Predmet.ZeleznyIngot)),
+            new Recept(Predmet.ZelezneBoty, 1, new[] { "X X",
+                                                       "X X" }, ('X', Predmet.ZeleznyIngot)),
+            // březové dřevo dá prkna stejně jako dubové
+            new Recept(Predmet.Prkna, 4, new[] { "B" }, ('B', Predmet.BrezoveDrevo)),
+            // oko Endu: ender perla nad zlatem (místo blaze prášku, ten tu není)
+            new Recept(Predmet.OkoEndu, 1, new[] { "P",
+                                                   "Z" }, ('P', Predmet.EnderPerla), ('Z', Predmet.Zlato)),
         };
 
         // mřížka n x n (sloty po řádcích) -> odpovídající recept nebo null

@@ -6,7 +6,7 @@ namespace Minecraft
 {
     // Textury všech předmětů. Věci, které nemají obrázek v Content,
     // se vyrobí z pixel artu přímo v kódu ('.' = průhledné).
-    internal static class Textury
+    internal static partial class Textury
     {
         public static Texture2D Pixel;
         public static Dictionary<Predmet, Texture2D> Predmety = new Dictionary<Predmet, Texture2D>();
@@ -290,6 +290,7 @@ namespace Minecraft
                     { { 'Y', new Color(222, 222, 160) }, { 'y', new Color(190, 190, 130) } }),
                 ZMasky(zarizeni, OBSIDIAN, new Dictionary<char, Color>
                     { { 'O', new Color(20, 15, 30) }, { 'o', new Color(45, 28, 65) }, { 'p', new Color(80, 45, 115) } }),
+                PrazdnotaEndu(zarizeni),
             };
         }
 
@@ -470,7 +471,16 @@ namespace Minecraft
                 { { 'H', new Color(140, 140, 140) }, { 'S', HNEDA } });
             Predmety[Predmet.DiamantovyKrumpac] = ZMasky(zarizeni, KRUMPAC, new Dictionary<char, Color>
                 { { 'H', new Color(90, 225, 220) }, { 'S', HNEDA } });
+
+            // textury z dalších souborů (Textury.*.cs)
+            NactiVyroba(zarizeni);
+            NactiEnd(zarizeni);
+            NactiBiomy(zarizeni);
         }
+
+        static partial void NactiVyroba(GraphicsDevice zarizeni);
+        static partial void NactiEnd(GraphicsDevice zarizeni);
+        static partial void NactiBiomy(GraphicsDevice zarizeni);
 
         // každý znak masky = čtverec 8x8 pixelů, takže 8x8 maska dá texturu 64x64 (ostrou i na velké dlaždici)
         static Texture2D ZMasky(GraphicsDevice zarizeni, string[] maska, Dictionary<char, Color> barvy)

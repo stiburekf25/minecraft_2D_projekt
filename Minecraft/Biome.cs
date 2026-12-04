@@ -10,17 +10,20 @@ namespace Minecraft
     {
         public Predmet Drop;
         public float Tvrdost;
-        public int PotrebnaSila;
+        public int PotrebnaSila;            // úroveň krumpáče (viz InfoPredmetu.Uroven)
+        public TypNastroje Nastroj;         // který nástroj těžení zrychlí
 
-        public InfoBloku(Predmet drop, float tvrdost, int potrebnaSila)
+        public InfoBloku(Predmet drop, float tvrdost, int potrebnaSila, TypNastroje nastroj = TypNastroje.Zadny)
         {
             Drop = drop;
             Tvrdost = tvrdost;
             PotrebnaSila = potrebnaSila;
+            // co potřebuje krumpáč, to krumpáč i zrychlí
+            Nastroj = potrebnaSila > 0 ? TypNastroje.Krumpac : nastroj;
         }
     }
 
-    internal class Biome
+    internal partial class Biome
     {
         public const int POCET = 10;
         public const int DLAZDICE = 64;
@@ -48,35 +51,37 @@ namespace Minecraft
             "..........",
         };
 
-        const double SANCE_NA_VESNICI = 0.25;   // 25 % luk má vesnici
+        const double SANCE_NA_VESNICI = 0.25;   // 25 % kusů s loukou má vesnici
 
         int[,] kusy_biomu;
         Predmet[,] polozene;        // bloky, které tu položil hráč (Nic = nic tu neleží)
         Dictionary<Point, Slot[]> truhly = new Dictionary<Point, Slot[]>();   // obsah truhel, klíč = (sloupec, řádek)
         Katalog.TypBiomu MujTyp;
-        Texture2D[] MojeObrazky;
+        Texture2D[][] obrazky;      // textury všech biomů (každé políčko může mít jiný biom)
         Vector2 pozice;
         int svetX, svetY;           // souřadnice levého horního políčka v dlaždicích celého světa
 
         public Biome(Texture2D[][] obrazky, Katalog.TypBiomu typ, Vector2 pozice)
         {
             MujTyp = typ;
-            MojeObrazky = obrazky[(int)typ];
+            this.obrazky = obrazky;
             this.pozice = pozice;
             svetX = (int)pozice.X / DLAZDICE;
             svetY = (int)pozice.Y / DLAZDICE;
 
             kusy_biomu = new int[POCET, POCET];
             polozene = new Predmet[POCET, POCET];
+            typy = new Katalog.TypBiomu[POCET, POCET];
 
-            switch (typ)
+            if (typ == Katalog.TypBiomu.End)
             {
-                case Katalog.TypBiomu.Louka: GenerujLouku(); break;
-                case Katalog.TypBiomu.Doly: GenerujDoly(); break;
-                case Katalog.TypBiomu.Snezny: GenerujSnezny(); break;
-                case Katalog.TypBiomu.Poust: GenerujPoust(); break;
-                case Katalog.TypBiomu.End: GenerujEnd(); break;
+                for (int r = 0; r < POCET; r++)
+                    for (int s = 0; s < POCET; s++)
+                        typy[r, s] = Katalog.TypBiomu.End;
+                GenerujEnd();
             }
+            else
+                GenerujKrajinu();   // Biome.Biomy.cs
         }
 
         void GenerujEnd()
@@ -93,71 +98,13 @@ namespace Minecraft
 
         // ---------- generování ----------
 
-        void GenerujLouku()
+        // náhodná procházka z (r, s): souvislá "žíla" rudy, jen v kameni
+        void UdelejZilu(int r, int s, int kus, int delka)
         {
-            for (int r = 0; r < POCET; r++)
-                for (int s = 0; s < POCET; s++)
-                {
-                    int x = svetX + s, y = svetY + r;
-
-                    // šum "les": kde je vysoký, je hustý les (lesy jdou i přes hranice biomů)
-                    double les = Sum.Hodnota(x, y, 7, 1);
-                    double sanceNaStrom = les > 0.65 ? 0.5 : les > 0.55 ? 0.12 : 0.02;
-
-                    if (nahoda.NextDouble() < sanceNaStrom)
-                        kusy_biomu[r, s] = (int)Katalog.Louka.Drevo;
-                    else if (Sum.Hodnota(x, y, 3, 2) > 0.8)        // políčka pšenice
-                        kusy_biomu[r, s] = (int)Katalog.Louka.Pole;
-                    else
-                        kusy_biomu[r, s] = (int)Katalog.Louka.Trava;
-                }
-
-            if (nahoda.NextDouble() < SANCE_NA_VESNICI)
-                UdelejVesnici();
-        }
-
-        void GenerujDoly()
-        {
-            // všude kámen, rudy v žilách
-            int pocetZlata = 2 + nahoda.Next(3);
-            for (int i = 0; i < pocetZlata; i++)
-                UdelejZilu((int)Katalog.Doly.Zlato, 3 + nahoda.Next(4));
-
-            if (nahoda.NextDouble() < 0.6)       // diamanty jsou vzácné
-                UdelejZilu((int)Katalog.Doly.Diamanty, 1 + nahoda.Next(3));
-        }
-
-        void GenerujSnezny()
-        {
-            // skupinky dýní
-            int skupin = nahoda.Next(3);
-            for (int i = 0; i < skupin; i++)
-                UdelejZilu((int)Katalog.Snezny.Dyne, 2 + nahoda.Next(3));
-
-            UdelejZamrzleJezero();
-        }
-
-        void GenerujPoust()
-        {
-            for (int r = 0; r < POCET; r++)
-                for (int s = 0; s < POCET; s++)
-                {
-                    double hod = nahoda.NextDouble();
-                    // kaktus nesmí mít souseda kaktus (jako v MC)
-                    if (hod < 0.06 && !SousediS(r, s, (int)Katalog.Poust.Kaktus))
-                        kusy_biomu[r, s] = (int)Katalog.Poust.Kaktus;
-                    else if (hod > 0.96)
-                        kusy_biomu[r, s] = (int)Katalog.Poust.Krovi;
-                }
-        }
-
-        // náhodná procházka: vytvoří souvislou "žílu" bloků
-        void UdelejZilu(int kus, int delka)
-        {
-            int r = nahoda.Next(POCET), s = nahoda.Next(POCET);
             for (int i = 0; i < delka; i++)
             {
-                kusy_biomu[r, s] = kus;
+                if (typy[r, s] == Katalog.TypBiomu.Doly && kusy_biomu[r, s] == (int)Katalog.Doly.Kamen)
+                    kusy_biomu[r, s] = kus;
                 switch (nahoda.Next(4))
                 {
                     case 0: r++; break;
@@ -176,7 +123,8 @@ namespace Minecraft
                 for (int ds = -1; ds <= 1; ds++)
                 {
                     int rr = r + dr, ss = s + ds;
-                    if ((dr != 0 || ds != 0) && rr >= 0 && rr < POCET && ss >= 0 && ss < POCET && kusy_biomu[rr, ss] == kus)
+                    if ((dr != 0 || ds != 0) && rr >= 0 && rr < POCET && ss >= 0 && ss < POCET &&
+                        typy[rr, ss] == typy[r, s] && kusy_biomu[rr, ss] == kus)
                         return true;
                 }
             return false;
@@ -251,6 +199,7 @@ namespace Minecraft
                     int rr = zrcadlitSvisle ? POCET - 1 - r : r;
                     int ss = zrcadlitVodorovne ? POCET - 1 - s : s;
 
+                    typy[rr, ss] = Katalog.TypBiomu.Louka;      // vesnice je vždycky na louce
                     if (c == 'F')
                     {
                         kusy_biomu[rr, ss] = (int)Katalog.Louka.Pole;
@@ -272,26 +221,6 @@ namespace Minecraft
                 }
         }
 
-        // led uprostřed biomu ve tvaru oválu s trochu nerovným okrajem
-        void UdelejZamrzleJezero()
-        {
-            double stredX = 2.5 + nahoda.NextDouble() * (POCET - 5);
-            double stredY = 2.5 + nahoda.NextDouble() * (POCET - 5);
-            double polomerX = 2 + nahoda.NextDouble() * 1.5;
-            double polomerY = 2 + nahoda.NextDouble() * 1.5;
-
-            for (int r = 0; r < POCET; r++)
-                for (int s = 0; s < POCET; s++)
-                {
-                    double dx = (s + 0.5 - stredX) / polomerX;
-                    double dy = (r + 0.5 - stredY) / polomerY;
-                    double okraj = 1 + (nahoda.NextDouble() - 0.5) * 0.5;   // nerovný břeh
-
-                    if (dx * dx + dy * dy < okraj)
-                        kusy_biomu[r, s] = (int)Katalog.Snezny.Led;
-                }
-        }
-
         public Vector2 Pozice => pozice;
 
         // obdélník políčka ve světových souřadnicích
@@ -310,22 +239,25 @@ namespace Minecraft
             int kus = kusy_biomu[r, s];
             if (kus == VYTEZENO) return null;
 
-            switch (MujTyp)
+            switch (typy[r, s])
             {
                 case Katalog.TypBiomu.Louka:
                     switch ((Katalog.Louka)kus)
                     {
-                        case Katalog.Louka.Drevo: return new InfoBloku(Predmet.Drevo, 1.5f, 0);
+                        case Katalog.Louka.Drevo: return new InfoBloku(Predmet.Drevo, 1.5f, 0, TypNastroje.Sekera);
+                        case Katalog.Louka.Briza: return new InfoBloku(Predmet.BrezoveDrevo, 1.5f, 0, TypNastroje.Sekera);
                         case Katalog.Louka.Pole: return new InfoBloku(Predmet.Psenice, 0.4f, 0);
-                        default: return null;   // tráva se netěží
+                        default: return null;   // tráva, květiny ani voda se netěží
                     }
 
                 case Katalog.TypBiomu.Doly:
                     switch ((Katalog.Doly)kus)
                     {
                         case Katalog.Doly.Kamen: return new InfoBloku(Predmet.Kamen, 3f, 1);
-                        case Katalog.Doly.Zlato: return new InfoBloku(Predmet.Zlato, 4f, 2);
-                        case Katalog.Doly.Diamanty: return new InfoBloku(Predmet.Diamant, 5f, 2);
+                        case Katalog.Doly.Zlato: return new InfoBloku(Predmet.Zlato, 4f, 3);        // jako v MC: aspoň železný
+                        case Katalog.Doly.Diamanty: return new InfoBloku(Predmet.Diamant, 5f, 3);
+                        case Katalog.Doly.Uhli: return new InfoBloku(Predmet.Uhli, 3f, 1);
+                        case Katalog.Doly.Zelezo: return new InfoBloku(Predmet.ZeleznaRuda, 3.5f, 2);   // aspoň kamenný
                     }
                     break;
 
@@ -335,6 +267,7 @@ namespace Minecraft
                         case Katalog.Snezny.Snih: return new InfoBloku(Predmet.Snih, 0.8f, 0);
                         case Katalog.Snezny.Led: return new InfoBloku(Predmet.Led, 1.5f, 1);
                         case Katalog.Snezny.Dyne: return new InfoBloku(Predmet.Dyne, 1f, 0);
+                        case Katalog.Snezny.Smrk: return new InfoBloku(Predmet.Drevo, 1.5f, 0, TypNastroje.Sekera);
                     }
                     break;
 
@@ -351,7 +284,7 @@ namespace Minecraft
                     switch ((Katalog.End)kus)
                     {
                         case Katalog.End.EndKamen: return new InfoBloku(Predmet.EndKamen, 3f, 1);
-                        case Katalog.End.Obsidian: return new InfoBloku(Predmet.Obsidian, 8f, 3);   // jen diamantovým krumpáčem
+                        case Katalog.End.Obsidian: return new InfoBloku(Predmet.Obsidian, 8f, 4);   // jen diamantovým krumpáčem
                     }
                     break;
             }
@@ -370,10 +303,14 @@ namespace Minecraft
                 case Predmet.Kaktus: return new InfoBloku(p, 0.8f, 0);
                 case Predmet.Cesta: return new InfoBloku(p, 0.6f, 0);
                 case Predmet.EndKamen: return new InfoBloku(p, 3f, 1);
-                case Predmet.Obsidian: return new InfoBloku(p, 8f, 3);
+                case Predmet.Obsidian: return new InfoBloku(p, 8f, 4);
                 case Predmet.Vlna: return new InfoBloku(p, 0.6f, 0);
                 case Predmet.Postel: return new InfoBloku(p, 0.4f, 0);
-                default: return new InfoBloku(p, 1.5f, 0);   // dřevo, prkna, pracovní stůl
+                case Predmet.Pec: return new InfoBloku(p, 3.5f, 1);
+                case Predmet.Pochoden: return new InfoBloku(p, 0.1f, 0);
+                case Predmet.Sklo: return new InfoBloku(p, 0.5f, 0);
+                case Predmet.EndPortalRam: return null;     // rám portálu se rozbít nedá (jako v MC)
+                default: return new InfoBloku(p, 1.5f, 0, TypNastroje.Sekera);   // dřevo, prkna, pracovní stůl, truhla
             }
         }
 
@@ -383,23 +320,27 @@ namespace Minecraft
             {
                 polozene[r, s] = Predmet.Nic;      // pod položeným blokem zůstane, co tam bylo
                 truhly.Remove(new Point(s, r));
+                pece.Remove(new Point(s, r));
             }
             else
                 kusy_biomu[r, s] = VYTEZENO;
         }
 
-        // pokládat jde jen na volnou zem (vytěžené políčko nebo základní blok biomu)
+        // pokládat jde jen na volnou zem (vytěžené políčko, základní blok biomu, květiny a tráva)
         public bool MuzePolozit(int r, int s)
         {
             int kus = kusy_biomu[r, s];
-            return polozene[r, s] == Predmet.Nic && (kus == VYTEZENO || kus == 0);
+            return polozene[r, s] == Predmet.Nic && (kus == VYTEZENO || kus == 0 || JeOzdoba(r, s));
         }
 
         public void Poloz(int r, int s, Predmet p)
         {
+            if (JeOzdoba(r, s)) kusy_biomu[r, s] = 0;     // položený blok květinu zašlape
             polozene[r, s] = p;
             if (p == Predmet.Truhla)
                 truhly[new Point(s, r)] = NovaTruhla();   // položená truhla je prázdná
+            if (p == Predmet.Pec)
+                pece[new Point(s, r)] = new Pec();
         }
 
         public bool JePracovniStul(int r, int s)
@@ -417,29 +358,41 @@ namespace Minecraft
         {
             if (polozene[r, s] != Predmet.Nic)
                 return polozene[r, s] == Predmet.Kaktus;
-            return MujTyp == Katalog.TypBiomu.Poust && kusy_biomu[r, s] == (int)Katalog.Poust.Kaktus;
+            return typy[r, s] == Katalog.TypBiomu.Poust && kusy_biomu[r, s] == (int)Katalog.Poust.Kaktus;
         }
 
         public void Vykreslit(SpriteBatch davka, Vector2 kamera)
         {
+            // kus mimo obrazovku vůbec nekreslíme (svět se pořád zvětšuje)
+            Rectangle celyKus = new Rectangle((int)(pozice.X - kamera.X), (int)(pozice.Y - kamera.Y), VELIKOST, VELIKOST);
+            if (!celyKus.Intersects(davka.GraphicsDevice.Viewport.Bounds)) return;
+
             for (int r = 0; r < POCET; r++)
                 for (int s = 0; s < POCET; s++)
                 {
                     int kus = kusy_biomu[r, s];
-                    Texture2D obrazek = kus == VYTEZENO ? MojeObrazky[0] : MojeObrazky[kus];
-                    Color barva = kus == VYTEZENO ? new Color(110, 95, 80) : Color.White;
+                    Texture2D[] obrazky_biomu = obrazky[(int)typy[r, s]];
+                    int x = svetX + s, y = svetY + r;
+
+                    // trochu jiný jas a otočení zemi, ať velké plochy nevypadají jako jedna opakovaná dlaždice
+                    float jas = 0.88f + 0.12f * (float)Sum.Hodnota(x, y, 4, 50);
+                    Color barva = kus == VYTEZENO ? new Color(110, 95, 80) : new Color(jas, jas, jas);
+                    SpriteEffects otoceni = (SpriteEffects)(int)(Sum.Hodnota(x, y, 1, 51) * 3.99);   // 0..3 = žádné, vodorovně, svisle, obojí
 
                     Rectangle kam = new Rectangle(
                         (int)(pozice.X + s * DLAZDICE - kamera.X),
                         (int)(pozice.Y + r * DLAZDICE - kamera.Y),
                         DLAZDICE, DLAZDICE);
 
-                    davka.Draw(obrazek, kam, barva);
+                    // nejdřív zem, pak strom / kaktus / květina / ruda přes ni
+                    davka.Draw(obrazky_biomu[0], kam, null, barva, 0, Vector2.Zero, otoceni, 0);
+                    if (kus > 0)
+                        davka.Draw(obrazky_biomu[kus], kam, barva);
 
                     // položený blok + tmavý okraj, aby šel poznat od země
-                    if (polozene[r, s] == Predmet.Cesta)
+                    if (polozene[r, s] == Predmet.Cesta || polozene[r, s] == Predmet.Pochoden)
                     {
-                        davka.Draw(Textury.Predmety[Predmet.Cesta], kam, Color.White);   // cesta je "zem", bez okraje
+                        davka.Draw(Textury.Predmety[polozene[r, s]], kam, Color.White);   // cesta je "zem", pochodeň malá, bez okraje
                     }
                     else if (polozene[r, s] != Predmet.Nic)
                     {
