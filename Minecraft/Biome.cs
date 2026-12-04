@@ -132,20 +132,36 @@ namespace Minecraft
 
         // ---------- truhly ----------
 
-        // obsah truhly ve vesnici: někdy prázdná, někdy něco dobrého
+        // obsah truhly ve vesnici: jídlo a suroviny často, železné věci občas, ender věci a diamanty vzácně
         static readonly (Predmet Predmet, int Min, int Max, double Sance)[] LOOT =
         {
-            (Predmet.Chleba, 1, 3, 0.5),
-            (Predmet.Psenice, 2, 6, 0.4),
-            (Predmet.Prkna, 3, 8, 0.4),
-            (Predmet.Drevo, 2, 5, 0.3),
+            (Predmet.Chleba, 1, 4, 0.5),
+            (Predmet.Psenice, 2, 8, 0.45),
+            (Predmet.Prkna, 3, 10, 0.4),
+            (Predmet.Uhli, 2, 8, 0.4),
+            (Predmet.Pochoden, 2, 8, 0.35),
+            (Predmet.Drevo, 2, 6, 0.3),
             (Predmet.Tycka, 2, 6, 0.3),
-            (Predmet.Dyne, 1, 3, 0.3),
+            (Predmet.PeceneVeprove, 1, 3, 0.3),
+            (Predmet.ZeleznaRuda, 1, 5, 0.3),
+            (Predmet.Dyne, 1, 3, 0.25),
+            (Predmet.Vlna, 1, 4, 0.25),
+            (Predmet.ZeleznyIngot, 1, 4, 0.25),
+            (Predmet.Sklo, 2, 6, 0.2),
             (Predmet.Zlato, 1, 4, 0.2),
+            (Predmet.KamennaSekera, 1, 1, 0.15),
             (Predmet.KamennyKrumpac, 1, 1, 0.12),
-            (Predmet.ZlataHelma, 1, 1, 0.08),
-            (Predmet.ZlateBoty, 1, 1, 0.08),
-            (Predmet.Diamant, 1, 2, 0.07),
+            (Predmet.ZeleznyKrumpac, 1, 1, 0.08),
+            (Predmet.ZeleznyMec, 1, 1, 0.08),
+            (Predmet.ZeleznaHelma, 1, 1, 0.07),
+            (Predmet.ZeleznyKyrys, 1, 1, 0.05),
+            (Predmet.ZelezneKalhoty, 1, 1, 0.05),
+            (Predmet.ZelezneBoty, 1, 1, 0.07),
+            (Predmet.ZlataHelma, 1, 1, 0.06),
+            (Predmet.ZlateBoty, 1, 1, 0.06),
+            (Predmet.Diamant, 1, 3, 0.1),
+            (Predmet.EnderPerla, 1, 2, 0.05),
+            (Predmet.OkoEndu, 1, 1, 0.02),
         };
 
         static Slot[] NovaTruhla()
@@ -159,11 +175,14 @@ namespace Minecraft
         static Slot[] TruhlaSLootem()
         {
             Slot[] obsah = NovaTruhla();
-            if (nahoda.NextDouble() < 0.25) return obsah;     // čtvrtina truhel je prázdná
+            if (nahoda.NextDouble() < 0.1) return obsah;     // desetina truhel je prázdná
 
+            int volnych = obsah.Length;
             foreach (var loot in LOOT)
             {
+                if (volnych == 0) break;      // truhla je plná (jinak by se hledání volného místa zacyklilo)
                 if (nahoda.NextDouble() >= loot.Sance) continue;
+                volnych--;
 
                 // na náhodné volné místo
                 int index;

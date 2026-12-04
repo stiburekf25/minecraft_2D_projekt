@@ -19,7 +19,7 @@ namespace Minecraft
     //      držet LMB a táhnout přes víc slotů = stack se rozdělí rovným dílem
     //      Shift + LMB = rychle přesunout (brnění se rovnou oblékne,
     //                    výsledek craftingu = vyrobit kolik to jde)
-    internal class InventarObrazovka
+    internal partial class InventarObrazovka
     {
         const int SLOT = 50;
         const int MEZERA = 4;
@@ -111,6 +111,7 @@ namespace Minecraft
             vseSeVeslo &= VratDoInventare(kurzor);
 
             Otevreno = false;
+            duch = null;
             truhla = null;
             pec = null;     // věci v peci zůstávají a dál se pečou
             ZrusTazeni();
@@ -132,7 +133,8 @@ namespace Minecraft
         bool JePec => pec != null;
         bool UkazPostavu => n == 2 && !JeTruhla && !JePec;     // u pracovního stolu a truhly jako v MC bez postavičky
 
-        int PanelX => (sirkaObrazovky - SIRKA) / 2;
+        // s otevřenou knihou receptů se panel posune doprava (jako v MC)
+        int PanelX => (sirkaObrazovky - SIRKA + (KnihaVidet ? KNIHA_SIRKA + KNIHA_MEZERA : 0)) / 2;
         int PanelY => (vyskaObrazovky - VYSKA) / 2;
         Rectangle Panel => new Rectangle(PanelX, PanelY, SIRKA, VYSKA);
 
@@ -245,6 +247,7 @@ namespace Minecraft
             }
 
             if (!levy && !pravy) return;
+            if (levy && KlikNaKnihu(mys.Position, shift)) return;
 
             foreach (var s in VsechnySloty())
             {
@@ -520,6 +523,7 @@ namespace Minecraft
 
         void PrepocitejVystup()
         {
+            if (duch != null && OtiskMrizky() != duchOtisk) duch = null;    // změna mřížky schová ukázku receptu
             recept = Crafting.Najdi(mrizka, n);
             if (recept != null) vystup.Nastav(recept.Vysledek, recept.Pocet);
             else vystup.Vyprazdni();
@@ -636,6 +640,8 @@ namespace Minecraft
             sb.DrawString(hud.Pismo, "Inventář", new Vector2(LevyOkraj, HorniCastY + 4 * KROK - 2), sedyText);
             for (int i = 0; i < Inventar.POCET_SLOTU; i++)
                 KresliSlot(sb, inv.Sloty[i], RectInventare(i), mys);
+
+            KresliKnihu(sb, mys);
 
             // držená věc u myši
             if (!kurzor.JePrazdny)

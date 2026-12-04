@@ -70,26 +70,28 @@ namespace Minecraft
                     typy[r, s] = TypKrajiny(k);
                     double hod = nahoda.NextDouble();
                     int kus = 0;
+                    bool paseka = Sum.Hodnota(x, y, 5, 60) < 0.4;     // v lese a tajze jsou mýtiny bez stromů
 
                     switch (k)
                     {
                         case Krajina.Louka:
                             louky++;
-                            if (hod < 0.02) kus = (int)Katalog.Louka.Drevo;
+                            if (hod < 0.006) kus = (int)Katalog.Louka.Drevo;      // na louce jen sem tam strom
                             else if (hod < 0.06) kus = (int)Katalog.Louka.Kvetina;
                             else if (hod < 0.14) kus = (int)Katalog.Louka.VysokaTrava;
                             else if (Sum.Hodnota(x, y, 3, 2) > 0.8) kus = (int)Katalog.Louka.Pole;   // políčka pšenice
                             break;
                         case Krajina.Les:
-                            if (hod < 0.3) kus = (int)Katalog.Louka.Drevo;
-                            else if (hod < 0.45) kus = (int)Katalog.Louka.Briza;
-                            else if (hod < 0.55) kus = (int)Katalog.Louka.VysokaTrava;
+                            if (paseka) { if (hod < 0.1) kus = (int)Katalog.Louka.VysokaTrava; }
+                            else if (hod < 0.17) kus = (int)Katalog.Louka.Drevo;
+                            else if (hod < 0.25) kus = (int)Katalog.Louka.Briza;
+                            else if (hod < 0.33) kus = (int)Katalog.Louka.VysokaTrava;
                             break;
                         case Krajina.Snih:
                             if (hod < 0.015) kus = (int)Katalog.Snezny.Dyne;
                             break;
                         case Krajina.Tajga:
-                            if (hod < 0.3) kus = (int)Katalog.Snezny.Smrk;
+                            if (!paseka && hod < 0.18) kus = (int)Katalog.Snezny.Smrk;
                             break;
                         case Krajina.Poust:
                             // kaktus nesmí mít souseda kaktus (jako v MC)

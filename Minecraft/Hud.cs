@@ -168,6 +168,28 @@ namespace Minecraft
             }
         }
 
+        // bublinky vzduchu (0..10) nad hladem, jen ve vodě
+        static readonly string[] BUBLINA =
+        {
+            "..XXX..",
+            ".X...X.",
+            "X..W..X",
+            "X.W...X",
+            "X.....X",
+            ".X...X.",
+            "..XXX..",
+        };
+        static readonly Dictionary<char, Color> barvyBubliny = new Dictionary<char, Color>
+            { { 'X', new Color(60, 140, 255) }, { 'W', Color.White } };
+
+        public void KresliVzduch(SpriteBatch sb, int bubliny)
+        {
+            int krok = 7 * PIXEL_IKONY + 3;
+            int y = HotbarY - 26 - 27;
+            for (int i = 0; i < bubliny; i++)
+                PixelArt(sb, BUBLINA, barvyBubliny, new Vector2(HotbarPravo - (i + 1) * krok + 3, y), PIXEL_IKONY);
+        }
+
         // body brnění 0..20 nad srdíčky (když žádné nemáš, nic se nekreslí)
         static readonly Dictionary<char, Color> barvyBrneni = new Dictionary<char, Color>
             { { 'H', new Color(200, 200, 210) }, { 'h', new Color(150, 150, 160) } };

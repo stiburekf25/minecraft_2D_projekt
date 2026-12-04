@@ -70,19 +70,19 @@ namespace Minecraft
             "KKKKKKKK",
         };
 
-        // vysoký černý enderman (8x12), dlouhé ruce dopředu, fialové oči
+        // vysoký černý enderman (8x12) shora: dlouhé ruce dopředu, velká hlava se svítícíma fialovýma očima
         static readonly string[] ENDERMAN =
         {
             ".B....B.",
             ".B....B.",
             ".B....B.",
             ".B....B.",
-            ".B.HH.B.",
-            ".BHPPHB.",
-            "BBHHHHBB",
+            ".BHHHHB.",
+            "BHPHHPHB",
+            "BHPHHPHB",
+            ".HHHHHH.",
             "..BBBB..",
             "..BBBB..",
-            "..B..B..",
             "..B..B..",
             "..B..B..",
         };
@@ -104,7 +104,7 @@ namespace Minecraft
             Krystal = ZMasky(zarizeni, KRYSTAL, new Dictionary<char, Color>
                 { { 'W', new Color(255, 230, 255) }, { 'P', new Color(230, 110, 230) }, { 'p', new Color(170, 60, 190) }, { 'B', Color.White } });
             Moby[TypMoba.Enderman] = ZMasky(zarizeni, ENDERMAN, new Dictionary<char, Color>
-                { { 'B', new Color(15, 12, 20) }, { 'H', new Color(30, 25, 35) }, { 'P', new Color(220, 90, 255) } });
+                { { 'B', new Color(15, 12, 20) }, { 'H', new Color(45, 35, 55) }, { 'P', new Color(235, 130, 255) } });
         }
     }
 }

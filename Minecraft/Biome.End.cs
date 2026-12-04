@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace Minecraft
 {
-    // End: kulatý ostrov z end kamene uprostřed prázdnoty + zřícenina s portálem v normálním světě
+    // End: kulatý ostrov z end kamene uprostřed prázdnoty + zříceniny s portálem v normálním světě
     internal partial class Biome
     {
         public const int POLOMER_OSTROVA = 14;      // v dlaždicích, střed ostrova je dlaždice (0, 0)
@@ -77,6 +77,37 @@ namespace Minecraft
                                      c == 'R' ? Predmet.EndPortalRam : Predmet.Nic;
                     truhly.Remove(new Point(s, r));
                 }
+        }
+
+        // zříceniny po světě: svět je rozdělený na oblasti 8x8 kusů, ve většině z nich je jedna zřícenina
+        public const int OBLAST = 8;
+
+        // klíč kusu se zříceninou v oblasti (ox, oy), nebo null; pro stejný svět (Sum.Semeno) vždy stejně
+        public static Point? ZriceninaVOblasti(int ox, int oy)
+        {
+            if (Sum.Hodnota(ox, oy, 1, 90) > 0.8) return null;      // 20 % oblastí je bez zříceniny
+
+            // posun 1..6 uvnitř oblasti, ať dvě zříceniny nejsou hned vedle sebe
+            int dx = 1 + (int)(Sum.Hodnota(ox, oy, 1, 91) * 5.99);
+            int dy = 1 + (int)(Sum.Hodnota(ox, oy, 1, 92) * 5.99);
+            Point klic = new Point(ox * OBLAST + dx, oy * OBLAST + dy);
+            if (klic == Point.Zero) return null;                    // nikdy v kusu, kde hráč začíná
+
+            // ne v jezeře: z 9 políček kusu smí být voda nanejvýš na 3
+            int voda = 0;
+            for (int r = 1; r < POCET; r += 4)
+                for (int s = 1; s < POCET; s += 4)
+                {
+                    Krajina k = KrajinaNa(klic.X * POCET + s, klic.Y * POCET + r);
+                    if (k == Krajina.Voda || k == Krajina.Led) voda++;
+                }
+            return voda > 3 ? null : klic;
+        }
+
+        // oblast, do které patří kus (Floor kvůli záporným souřadnicím)
+        public static Point OblastKusu(Point klic)
+        {
+            return new Point((int)Math.Floor(klic.X / (double)OBLAST), (int)Math.Floor(klic.Y / (double)OBLAST));
         }
 
         public bool JeRamPortalu(int r, int s)

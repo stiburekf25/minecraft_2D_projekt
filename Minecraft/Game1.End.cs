@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Input;
 namespace Minecraft
 {
     // End jako v Minecraftu:
-    //  - v normálním světě je zřícenina s portálem (12 rámů), oko Endu ukazuje cestu
+    //  - v normálním světě je hodně zřícenin s portálem (12 rámů), hozené oko Endu ukazuje cestu k nejbližší
     //  - vložíš oka do všech rámů -> portál se otevře -> vstoupíš do Endu
     //  - End = samostatný svět: ostrov uprostřed prázdnoty, krystaly na sloupech léčí draka
     //  - po smrti draka se otevře výstupní portál uprostřed a vrátí tě domů
@@ -25,24 +25,34 @@ namespace Minecraft
         Dictionary<Point, Biome> svet_endu;
         List<Mob> moby_hore;
 
-        // zřícenina s portálem
-        bool zricenina_vybrana;
-        bool zricenina_postavena;
-        Point klic_zriceniny;
-        HashSet<Point> oka = new HashSet<Point>();     // rámy s okem, (sloupec, řádek) ve zřícenině
-        bool PortalAktivni => oka.Count == POCET_RAMU;
+        // zříceniny s portálem: klíč kusu -> rámy s okem, (sloupec, řádek) ve zřícenině
+        // (klíč ve slovníku = zřícenina už je postavená)
+        Dictionary<Point, HashSet<Point>> oka_zricenin = new Dictionary<Point, HashSet<Point>>();
+        Point posledni_zricenina;                      // odkud hráč vstoupil do Endu (tam se vrátí)
+        bool PortalAktivni(Point klic) => oka_zricenin.TryGetValue(klic, out HashSet<Point> oka) && oka.Count == POCET_RAMU;
+
+        // hozené oko Endu
+        const float LET_OKA = 1.2f;                    // sekund letu
+        const float VZNASENI_OKA = 1f;                 // sekund vznášení na konci
+        bool oko_leti;
+        float cas_oka;
+        Vector2 oko_odkud, oko_kam;
+        Point oko_zricenina;                           // ke které zřícenině letí (kvůli šipce)
 
         List<Vector2> krystaly = new List<Vector2>();  // středy krystalů ve světě
         int krystal_leci = -1;                         // který krystal teď léčí draka (kvůli paprsku)
         Vector2 odhoz_hrace;
         float cas_endu;                                // pro animaci portálu
 
-        Vector2 PoziceZriceniny => new Vector2(klic_zriceniny.X * Biome.VELIKOST, klic_zriceniny.Y * Biome.VELIKOST);
+        static Vector2 PoziceZriceniny(Point klic) => new Vector2(klic.X * Biome.VELIKOST, klic.Y * Biome.VELIKOST);
 
-        Rectangle PortalZriceniny => new Rectangle(
-            (int)PoziceZriceniny.X + Biome.PORTAL_ZACATEK * Biome.DLAZDICE,
-            (int)PoziceZriceniny.Y + Biome.PORTAL_ZACATEK * Biome.DLAZDICE,
+        static Rectangle PortalZriceniny(Point klic) => new Rectangle(
+            (int)PoziceZriceniny(klic).X + Biome.PORTAL_ZACATEK * Biome.DLAZDICE,
+            (int)PoziceZriceniny(klic).Y + Biome.PORTAL_ZACATEK * Biome.DLAZDICE,
             3 * Biome.DLAZDICE, 3 * Biome.DLAZDICE);
+
+        // klíč kusu, ve kterém je bod světa (Floor kvůli záporným souřadnicím)
+        static Point KusNa(Vector2 bod) => new Point((int)Math.Floor(bod.X / Biome.VELIKOST), (int)Math.Floor(bod.Y / Biome.VELIKOST));
 
         // vnitřek výstupního portálu 3x3 kolem dlaždice (0, 0)
         static readonly Rectangle VYSTUPNI_PORTAL = new Rectangle(-Biome.DLAZDICE, -Biome.DLAZDICE, 3 * Biome.DLAZDICE, 3 * Biome.DLAZDICE);
@@ -51,51 +61,63 @@ namespace Minecraft
         {
             cas_endu += dt;
 
-            if (!HracVEndu) AktualizujZricenu();
+            if (!HracVEndu) AktualizujZricenu(dt);
             else AktualizujOstrov(dt);
         }
 
         // ---------- normální svět ----------
 
-        void AktualizujZricenu()
+        void AktualizujZricenu(float dt)
         {
-            // zřícenina leží náhodným směrem 5 biomů od startu
-            if (!zricenina_vybrana)
-            {
-                zricenina_vybrana = true;
-                double smer = nahoda.NextDouble() * Math.PI * 2;
-                klic_zriceniny = new Point((int)Math.Round(Math.Cos(smer) * 5), (int)Math.Round(Math.Sin(smer) * 5));
-            }
+            // zříceniny v okolních oblastech se postaví, jakmile se vygeneruje jejich kus (ještě než se nakreslí)
+            Point oblast = Biome.OblastKusu(KusNa(StredHrace()));
+            for (int oy = oblast.Y - 1; oy <= oblast.Y + 1; oy++)
+                for (int ox = oblast.X - 1; ox <= oblast.X + 1; ox++)
+                {
+                    Point? klic = Biome.ZriceninaVOblasti(ox, oy);
+                    if (klic != null && !oka_zricenin.ContainsKey(klic.Value) && svet.TryGetValue(klic.Value, out Biome biom))
+                        PostavZricenu(klic.Value, biom);
+                }
 
-            // postaví se, jakmile se vygeneruje její biom (ještě než se nakreslí)
-            if (!zricenina_postavena && svet.TryGetValue(klic_zriceniny, out Biome biom))
-            {
-                zricenina_postavena = true;
-                biom.PostavZricenu();
-
-                // pár rámů už oko má (ale nikdy všechny)
-                for (int r = 0; r < Biome.POCET; r++)
-                    for (int s = 0; s < Biome.POCET; s++)
-                        if (biom.JeRamPortalu(r, s) && nahoda.NextDouble() < 0.25 && oka.Count < POCET_RAMU - 1)
-                            oka.Add(new Point(s, r));
-            }
-
-            // pravé tlačítko na rám = vložit oko
+            // pravé tlačítko s okem v ruce: na rám = vložit oko, jinam = hodit oko
             MouseState mys = Mouse.GetState();
             bool prave = mys.RightButton == ButtonState.Pressed && predchozi_mys.RightButton == ButtonState.Released;
-            if (prave && IsActive && !obrazovka_inventare.Otevreno && ma_cil && zricenina_postavena &&
-                cil_biom == svet[klic_zriceniny])
-                VlozOko(cil_r, cil_s);
+            if (prave && IsActive && !obrazovka_inventare.Otevreno && inventar.VybranySlot.Predmet == Predmet.OkoEndu)
+            {
+                if (ma_cil && cil_biom.JeRamPortalu(cil_r, cil_s))
+                    VlozOko(KusNa(cil_biom.RectKusu(0, 0).Location.ToVector2()), cil_r, cil_s);
+                else if (!(ma_cil && cil_biom.JePostel(cil_r, cil_s)))     // na posteli se jen spí
+                    HodOko();
+            }
 
-            if (PortalAktivni && PortalZriceniny.Contains(StredHrace()))
+            if (oko_leti) AktualizujOko(dt);
+
+            Point kus_hrace = KusNa(StredHrace());
+            if (PortalAktivni(kus_hrace) && PortalZriceniny(kus_hrace).Contains(StredHrace()))
+            {
+                posledni_zricenina = kus_hrace;
                 VstupDoEndu();
+            }
+        }
+
+        void PostavZricenu(Point klic, Biome biom)
+        {
+            biom.PostavZricenu();
+
+            // pár rámů už oko má (ale nikdy všechny)
+            HashSet<Point> oka = new HashSet<Point>();
+            for (int r = 0; r < Biome.POCET; r++)
+                for (int s = 0; s < Biome.POCET; s++)
+                    if (biom.JeRamPortalu(r, s) && nahoda.NextDouble() < 0.25 && oka.Count < POCET_RAMU - 1)
+                        oka.Add(new Point(s, r));
+            oka_zricenin[klic] = oka;
         }
 
         // vrátí true, když se oko vložilo
-        bool VlozOko(int r, int s)
+        bool VlozOko(Point klic, int r, int s)
         {
-            Biome biom = svet[klic_zriceniny];
-            if (!biom.JeRamPortalu(r, s) || inventar.VybranySlot.Predmet != Predmet.OkoEndu) return false;
+            if (!oka_zricenin.TryGetValue(klic, out HashSet<Point> oka) || !svet[klic].JeRamPortalu(r, s) ||
+                inventar.VybranySlot.Predmet != Predmet.OkoEndu) return false;
 
             if (!oka.Add(new Point(s, r)))
             {
@@ -104,9 +126,72 @@ namespace Minecraft
             }
 
             inventar.OdeberZVybraneho(1);
-            if (PortalAktivni) UkazZpravu("Portál do Endu se otevřel!", 4f);
+            if (PortalAktivni(klic)) UkazZpravu("Portál do Endu se otevřel!", 4f);
             else UkazZpravu("Oko vloženo. Zbývá " + (POCET_RAMU - oka.Count) + ".");
             return true;
+        }
+
+        // nejbližší zřícenina (podle generátoru, nemusí být ještě postavená)
+        bool NajdiZricenu(out Point nejblizsi)
+        {
+            nejblizsi = Point.Zero;
+            float nejmene = float.MaxValue;
+            Point oblast = Biome.OblastKusu(KusNa(StredHrace()));
+            for (int oy = oblast.Y - 2; oy <= oblast.Y + 2; oy++)
+                for (int ox = oblast.X - 2; ox <= oblast.X + 2; ox++)
+                {
+                    Point? klic = Biome.ZriceninaVOblasti(ox, oy);
+                    if (klic == null) continue;
+                    float d = Vector2.Distance(PortalZriceniny(klic.Value).Center.ToVector2(), StredHrace());
+                    if (d < nejmene)
+                    {
+                        nejmene = d;
+                        nejblizsi = klic.Value;
+                    }
+                }
+            return nejmene < float.MaxValue;
+        }
+
+        // oko vyletí 6 bloků směrem k nejbližší zřícenině (když je blízko, doletí přímo nad portál)
+        void HodOko()
+        {
+            if (oko_leti) return;       // jedno oko naráz
+            if (!NajdiZricenu(out oko_zricenina))
+            {
+                UkazZpravu("Oko Endu nic necítí.");
+                return;
+            }
+
+            inventar.OdeberZVybraneho(1);
+            oko_leti = true;
+            cas_oka = 0;
+            oko_odkud = StredHrace();
+            Vector2 k_portalu = PortalZriceniny(oko_zricenina).Center.ToVector2() - oko_odkud;
+            if (k_portalu.Length() < 1.5f * Biome.VELIKOST) oko_kam = oko_odkud + k_portalu;
+            else oko_kam = oko_odkud + Vector2.Normalize(k_portalu) * 6 * Biome.DLAZDICE;
+        }
+
+        void AktualizujOko(float dt)
+        {
+            cas_oka += dt;
+            if (cas_oka >= LET_OKA + VZNASENI_OKA) DopadOka();
+        }
+
+        // jako v Minecraftu: 80 % oko spadne a vezmeš si ho zpátky, 20 % se rozbije
+        void DopadOka()
+        {
+            oko_leti = false;
+            if (nahoda.NextDouble() < 0.2) UkazZpravu("Oko Endu se rozbilo");
+            else if (!inventar.Pridej(Predmet.OkoEndu, 1)) UkazZpravu("Oko Endu spadlo, ale máš plný inventář.");
+        }
+
+        // kde oko je (na obrazovce shora: "výška" = posun nahoru) a jak je velké
+        Vector2 PoziceOka(float cas, out float vyska)
+        {
+            float t = Math.Min(1, cas / LET_OKA);
+            // vyletí obloukem nahoru a klesne přesně nad cíl, pak se jen trochu pohupuje
+            vyska = (float)Math.Sin(t * Math.PI) * 40 + (cas > LET_OKA ? (float)Math.Abs(Math.Sin(cas * 6)) * 6 : 0);
+            return Vector2.Lerp(oko_odkud, oko_kam, 1 - (1 - t) * (1 - t));    // zpomaluje ke konci
         }
 
         void VstupDoEndu()
@@ -144,8 +229,8 @@ namespace Minecraft
             v_endu = false;
             odhoz_hrace = Vector2.Zero;
 
-            // vedle portálu, ne na něj (jinak by tě hned poslal zpátky)
-            Vector2 vedle = PoziceZriceniny + new Vector2(4.5f, 7.5f) * Biome.DLAZDICE;
+            // vedle portálu, ze kterého jsi přišel, ne na něj (jinak by tě hned poslal zpátky)
+            Vector2 vedle = PoziceZriceniny(posledni_zricenina) + new Vector2(4.5f, 7.5f) * Biome.DLAZDICE;
             pozice_hrace = vedle - velikost_hrace / 2;
         }
 
@@ -229,22 +314,26 @@ namespace Minecraft
         {
             if (!HracVEndu)
             {
-                if (!zricenina_postavena) return;
-                Biome biom = svet[klic_zriceniny];
-
-                // oka v rámech
-                foreach (Point p in oka)
+                foreach (KeyValuePair<Point, HashSet<Point>> zricenina in oka_zricenin)
                 {
-                    Rectangle kus = biom.RectKusu(p.Y, p.X);
-                    kus.Offset(-(int)kamera.X, -(int)kamera.Y);
-                    kus.Inflate(-16, -16);
-                    _spriteBatch.Draw(Textury.Predmety[Predmet.OkoEndu], kus, Color.White);
-                }
+                    // jen zříceniny poblíž obrazovky
+                    if (Vector2.Distance(PoziceZriceniny(zricenina.Key), kamera) > 3 * Biome.VELIKOST) continue;
+                    Biome biom = svet[zricenina.Key];
 
-                if (PortalAktivni)
-                    for (int r = 0; r < 3; r++)
-                        for (int s = 0; s < 3; s++)
-                            KresliPortal(biom.RectKusu(Biome.PORTAL_ZACATEK + r, Biome.PORTAL_ZACATEK + s), kamera);
+                    // oka v rámech
+                    foreach (Point p in zricenina.Value)
+                    {
+                        Rectangle kus = biom.RectKusu(p.Y, p.X);
+                        kus.Offset(-(int)kamera.X, -(int)kamera.Y);
+                        kus.Inflate(-16, -16);
+                        _spriteBatch.Draw(Textury.Predmety[Predmet.OkoEndu], kus, Color.White);
+                    }
+
+                    if (PortalAktivni(zricenina.Key))
+                        for (int r = 0; r < 3; r++)
+                            for (int s = 0; s < 3; s++)
+                                KresliPortal(biom.RectKusu(Biome.PORTAL_ZACATEK + r, Biome.PORTAL_ZACATEK + s), kamera);
+                }
                 return;
             }
 
@@ -288,10 +377,29 @@ namespace Minecraft
 
         partial void KresliUIEnd()
         {
-            // s okem Endu v ruce ukazuje šipka cestu k portálu
-            if (HracVEndu || !zricenina_vybrana || inventar.VybranySlot.Predmet != Predmet.OkoEndu) return;
+            // hozené oko se kreslí až nad Stevem a tmou (svítí)
+            if (HracVEndu || !oko_leti) return;
+            Vector2 kamera = Kamera();
 
-            Vector2 k_portalu = PortalZriceniny.Center.ToVector2() - StredHrace();
+            // jiskřičky za okem = kde bylo před chvílí
+            for (int i = 6; i >= 1; i--)
+            {
+                float cas = cas_oka - i * 0.05f;
+                if (cas < 0) continue;
+                Vector2 jiskra = PoziceOka(cas, out float v) - kamera - new Vector2(0, v);
+                int velikost = 8 - i;
+                Color barva = i % 2 == 0 ? new Color(200, 120, 255) : new Color(120, 230, 210);
+                hud.Obdelnik(_spriteBatch, new Rectangle((int)jiskra.X - velikost / 2 + (i * 7 % 5 - 2), (int)jiskra.Y - velikost / 2, velikost, velikost),
+                             barva * (1 - i / 7f));
+            }
+
+            // oko se při stoupání zmenšuje (je dál od kamery)
+            Vector2 oko = PoziceOka(cas_oka, out float vyska) - kamera - new Vector2(0, vyska);
+            int rozmer = (int)(36 - vyska * 0.3f);
+            _spriteBatch.Draw(Textury.Predmety[Predmet.OkoEndu], new Rectangle((int)oko.X - rozmer / 2, (int)oko.Y - rozmer / 2, rozmer, rozmer), Color.White);
+
+            // dokud oko letí, nahoře je i šipka ke zřícenině
+            Vector2 k_portalu = PortalZriceniny(oko_zricenina).Center.ToVector2() - StredHrace();
             hud.KresliSipkuKEndu(_spriteBatch, (float)Math.Atan2(k_portalu.X, -k_portalu.Y),
                                  (int)(k_portalu.Length() / Biome.DLAZDICE));
         }

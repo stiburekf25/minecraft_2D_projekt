@@ -185,6 +185,15 @@ namespace Minecraft
             sb.Draw(textura, Pozice - kamera, null, barva, uhel,
                     new Vector2(textura.Width / 2f, textura.Height / 2f),
                     (float)Velikost / textura.Width, SpriteEffects.None, 0);
+
+            // kolem endermana poletují fialové částečky (jako v Minecraftu), ať je ho dobře vidět
+            if (Typ == TypMoba.Enderman)
+                for (int i = 0; i < 4; i++)
+                {
+                    float faze = (cas * 0.8f + i / 4f) % 1;        // každá částečka pomalu stoupá a mizí
+                    Vector2 kde = Pozice - kamera + new Vector2((float)Math.Sin(i * 2.3f + cas) * 26, 20 - faze * 50);
+                    sb.Draw(Textury.Pixel, new Rectangle((int)kde.X, (int)kde.Y, 5, 5), new Color(200, 90, 255) * (1 - faze));
+                }
         }
     }
 }

@@ -275,7 +275,7 @@ namespace Minecraft
             if (BlizkoPochodne(kde)) return;                    // u pochodní se nespawnuje (Game1.Vyroba.cs)
 
             double druh = nahoda.NextDouble();
-            moby.Add(new Mob(druh < 0.15 ? TypMoba.Enderman : druh < 0.7 ? TypMoba.Zombie : TypMoba.Pavouk, kde));
+            moby.Add(new Mob(druh < 0.25 ? TypMoba.Enderman : druh < 0.7 ? TypMoba.Zombie : TypMoba.Pavouk, kde));
         }
 
         void AktualizujMoby(float dt)
@@ -782,6 +782,7 @@ namespace Minecraft
                 hud.Obdelnik(_spriteBatch, cela, Color.Red * (cas_bolesti * 0.5f));
 
             // UI
+            KresliUIBiomy();     // modrá pod vodou má být pod HUD
             hud.KresliNapovedu(_spriteBatch);
             hud.KresliCasDne(_spriteBatch, JeNoc);
 
@@ -793,7 +794,6 @@ namespace Minecraft
 
             KresliUIVyroba();
             KresliUIEnd();
-            KresliUIBiomy();
 
             if (otevreno)
                 obrazovka_inventare.Kresli(_spriteBatch, Mouse.GetState().Position);

@@ -21,6 +21,31 @@ namespace Minecraft
             "...HH...",
         };
 
+        // dub a bříza ve stejném stylu jako smrk (koruna + kmen), přes trávu
+        static readonly string[] DUB =
+        {
+            "..ZZZZ..",
+            ".ZZzZZZ.",
+            "ZZZZZZzZ",
+            "ZzZZZZZZ",
+            ".ZZZzZZ.",
+            "..ZZZZ..",
+            "...HH...",
+            "...HH...",
+        };
+
+        static readonly string[] BRIZA =
+        {
+            "...ZZ...",
+            "..ZZzZ..",
+            ".ZzZZZZ.",
+            ".ZZZZzZ.",
+            "..ZZZZ..",
+            "...BC...",
+            "...CB...",
+            "...BB...",
+        };
+
         static readonly string[] KVETINA =
         {
             "........",
@@ -52,8 +77,12 @@ namespace Minecraft
             Texture2D[] doly = Rozsir(biomy, Katalog.TypBiomu.Doly, Enum.GetValues<Katalog.Doly>().Length);
             Texture2D[] snezny = Rozsir(biomy, Katalog.TypBiomu.Snezny, Enum.GetValues<Katalog.Snezny>().Length);
 
-            louka[(int)Katalog.Louka.Briza] = brezoveDrevo;
+            // ve světě se stromy kreslí jako strom, ikona předmětu zůstává poleno (Predmety[Drevo] už nastavil Nacti)
             Predmety[Predmet.BrezoveDrevo] = brezoveDrevo;
+            louka[(int)Katalog.Louka.Drevo] = ZMasky(zarizeni, DUB, new Dictionary<char, Color>
+                { { 'Z', new Color(45, 120, 35) }, { 'z', new Color(80, 160, 55) }, { 'H', new Color(100, 70, 40) } });
+            louka[(int)Katalog.Louka.Briza] = ZMasky(zarizeni, BRIZA, new Dictionary<char, Color>
+                { { 'Z', new Color(110, 165, 55) }, { 'z', new Color(150, 195, 80) }, { 'B', new Color(235, 235, 225) }, { 'C', new Color(30, 30, 30) } });
 
             // voda = led přebarvený do tmavší modré
             louka[(int)Katalog.Louka.Voda] = Prebarvi(snezny[(int)Katalog.Snezny.Led], b => new Color(b.R * 3 / 10, b.G / 2, b.B * 9 / 10));
